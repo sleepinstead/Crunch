@@ -288,7 +288,6 @@ struct Switch: View {
         Button { action(!on) } label: {
             ZStack(alignment: .leading) {
                 Capsule().fill(on ? t.accent : t.borderStrong)
-                    .overlay(Capsule().strokeBorder(on ? .clear : t.text.opacity(0.35), lineWidth: 1))
                 Circle().fill(.white).frame(width: 16, height: 16)
                     .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
                     .offset(x: on ? 16 : 2)

@@ -134,14 +134,21 @@ struct SettingsPanel: View {
                     }
                     SectionLabel(text: "New projects")
                     SetCard {
-                        SetRow(title: "Pattern", stack: true, first: true) {
+                        SetRow(title: "Pattern", first: true) {
                             Segmented(options: [SegOption(id: "dots", label: "Dots", icon: "Grip"), SegOption(id: "grid", label: "Grid", icon: "Grid3x3"), SegOption(id: "plain", label: "Plain", icon: "Square")],
                                       selection: s.newPattern, compact: true) { v in model.change(["newPattern": v]) { $0.newPattern = v } }
+                                .fixedSize()
                         }
-                        SetRow(title: "Background color", stack: true) {
+                        SetRow(title: "Background") {
+                            HStack(spacing: 6) {
                             FillRow(id: "new-color", color: s.newColor, autoColor: s.newColor, allowAuto: false, title: "New canvas color", swatches: boardSwatches, host: model.panelFrames["panel:Settings"] ?? frame,
                                     onCommit: { c in if let c { model.change(["newColor": c]) { $0.newColor = c } } },
                                     onPreview: { c in model.change(["newColor": c]) { $0.newColor = c } })
+                                .frame(width: 112)
+                            ForEach(boardSwatches, id: \.self) { c in
+                                Swatch(color: c, on: s.newColor.uppercased() == c, ring: false) { model.change(["newColor": c]) { $0.newColor = c } }
+                            }
+                            }
                         }
                     }
                     SectionLabel(text: "Library")

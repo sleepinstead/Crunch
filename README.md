@@ -8,7 +8,6 @@ Saving inspiration usually ends up as a folder of screenshots or a bookmarking s
 Crunch keeps the originals in a folder you control and gives you a proper canvas to arrange them on.
 
 <!-- Screenshot: a full board with a few images and a text note -->
-![A Crunch board](docs/screenshot-board.png)
 
 ## What it does
 
@@ -16,12 +15,20 @@ Crunch keeps the originals in a folder you control and gives you a proper canvas
   GIFs stay animated and nothing breaks when the original site goes away.
 - **Arrange like a design tool.** Move, resize and rotate images. Things snap to each other's edges and to even
   spacing as you drag.
-- **Layers and groups.** Group related images, name them, lock or hide them from the Layers panel.
+- **Layers and groups.** Group related images, name them, lock or hide them from the Layers panel in the
+  sidebar. Press ⌘S to show or hide the sidebar, or rest the pointer on the window's left edge to bring it out.
 - **Text notes.** Add a few words next to your references.
 - **One board per project.** Boards live as tabs in the dock at the bottom. Each has its own background colour and
   pattern.
 - **Recently deleted.** Deleted images and notes wait there until you restore them or clear them out.
 - **Export and import.** Save your whole library as a single `.crunch` file and bring it back on any machine.
+
+## Install
+
+Download `Crunch-<version>.dmg` from the [latest release](https://github.com/sleepinstead/Crunch/releases/latest)
+(or [crunchmac.pages.dev](https://crunchmac.pages.dev)), open it and drag Crunch into Applications. Crunch isn't
+signed with an Apple Developer ID yet, so the first time you open it macOS asks you to confirm: open System
+Settings › Privacy & Security and click **Open Anyway**. Updates after that install from inside the app.
 
 ## Project layout
 
@@ -45,7 +52,6 @@ The first time, a quick tour shows you around; you can see it again from Setting
 the details: testing, the library format, icons and releases.
 
 <!-- Screenshot: the dock with board tabs and the Layers panel open -->
-![Boards, layers and the dock](docs/screenshot-layers.png)
 
 ## Everyday shortcuts
 
@@ -54,6 +60,7 @@ the details: testing, the library format, icons and releases.
 | ⌘V | Paste images or links |
 | Space + drag, or scroll | Move around the canvas |
 | ⌘ + scroll, or pinch | Zoom |
+| ⌘S | Show or hide the sidebar |
 | ⌘G / ⇧⌘G | Group / ungroup |
 | ⌘D | Duplicate |
 | ⌘Z / ⇧⌘Z | Undo / redo |
@@ -74,7 +81,6 @@ To move your library, use **Settings › Library › Export**, then **Import** o
 boards next to the ones you already have and never overwrites anything.
 
 <!-- Screenshot: Settings panel showing Export and Import -->
-![Export and import in Settings](docs/screenshot-settings.png)
 
 ## A few more things
 

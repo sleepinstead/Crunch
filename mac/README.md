@@ -107,13 +107,16 @@ npm test
 
 ## Mac touches
 
-- Hidden title bar with the traffic lights over the canvas; drag the window by its top edge
+- No title bar. The window buttons (macOS's own) sit in the sidebar's header and slide in and out
+  with it; they turn grey while Crunch isn't the front app. Drag the window by the sidebar header
   (double-click follows System Settings › Desktop & Dock).
+- Resting the pointer on the window's left edge (or the top-left corner) brings the sidebar out;
+  it slides away when the pointer leaves, and a click inside keeps it open.
 - Menus: Crunch (Check for Updates…, Settings… ⌘,), File (New Board ⌘N, Add Images… ⌘O, Add Image
   from URL… ⇧⌘U, Export Library… ⇧⌘E, Import Backup…, Import Library Folder…, Show Library in
   Finder), Edit (Undo, Redo, Copy, Paste, Duplicate ⌘D, Delete, Select All), Arrange (Add Text,
   Group ⌘G, Ungroup ⇧⌘G, Bring to Front, Send to Back, Rotate 90°, Lock ⇧⌘L, Hide ⇧⌘H), View
-  (Toggle Sidebar ⌘\\, Zoom In ⌘=, Zoom Out ⌘-, Actual Size ⌘0, Zoom to Fit, Recently Deleted, Full
+  (Toggle Sidebar ⌘S, Zoom In ⌘=, Zoom Out ⌘-, Actual Size ⌘0, Zoom to Fit, Recently Deleted, Full
   Screen), Window, Help (Welcome Tour, Keyboard Shortcuts).
 - Drop images, files or links from Finder or a browser onto the canvas; paste images or links.
 - Double-clicking a `.crunch` backup (or dropping it on the Dock icon) imports it.
@@ -176,18 +179,20 @@ Each GitHub release is tagged `v<version>` and carries the same three assets:
 
 To release:
 
-1. Set the version in `package.json` (and `Cargo.toml` to match).
+1. Set the version in `package.json` and `Cargo.toml`, and in `package-lock.json` and `Cargo.lock`
+   to match.
 2. Write the notes in `release-notes/v<version>.md`. They appear in the update dialog.
 3. Build and stage, then check `release/v<version>/`:
 
    ```bash
-   scripts/release.sh release-notes/v1.0.1.md
+   scripts/release.sh release-notes/v<version>.md
    ```
 
-4. Publish (needs the `gh` CLI, signed in):
+4. Mount `release/v<version>/Crunch-<version>.dmg` and check it opens with its background.
+5. Publish (needs the `gh` CLI, signed in):
 
    ```bash
-   scripts/release.sh release-notes/v1.0.1.md --publish
+   scripts/release.sh release-notes/v<version>.md --publish
    ```
 
 ### The updater key

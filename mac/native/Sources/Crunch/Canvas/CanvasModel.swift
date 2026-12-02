@@ -1,0 +1,187 @@
+import CoreGraphics
+import Foundation
+
+/// The board's viewport: world point (0, 0) is drawn at (x, y) in the window, scaled by zoom.
+struct BoardView: Codable, Equatable {
+    var x: Double
+    var y: Double
+    var zoom: Double
+
+    static let minZoom = 0.03
+    /// 999%: the dock shows at most three digits.
+    static let maxZoom = 9.99
+    static func clamp(_ z: Double) -> Double { min(maxZoom, max(minZoom, z)) }
+}
+
+/// The board the canvas shows: its pattern, colour, density and saved view.
+struct Board: Equatable {
+    var id: String
+    var pattern: String  // dots | grid | plain
+    var bgColor: String
+    var density: Double
+    var view: BoardView
+}
+
+/// The settings the canvas uses, already resolved to sizes (AppSettings.canvas).
+struct CanvasSettings: Equatable {
+    var imageRadius = 0.0
+    var imageShadow = false
+    /// What a mouse scroll wheel does: "pan" or "zoom". Trackpad scrolling always pans.
+    var wheel = "pan"
+    var snapping = true
+    var snapSpacing = true
+    var showSizeLabel = true
+    var gapPx = 20.0
+    var sizeScale = 1.0
+    var textSizePx = 24.0
+    var reduceMotion = false
+
+}
+
+/// A layer on the board: every field the library stores for it, so it saves back unchanged.
+struct CanvasItem: Codable, Equatable {
+    var id: String
+    var projectId: String
+    var kind: String  // image | text
+    var assetId: String
+    var text: String?
+    var fontSize: Double?
+    var color: String?
+    var fontWeight: Double?
+    var groupId: String?
+    var name: String?
+    var locked: Bool?
+    var hidden: Bool?
+    var opacity: Double?
+    var x: Double
+    var y: Double
+    var w: Double
+    var h: Double
+    var z: Double
+    var rotation: Double?
+    var src: String
+    var thumb: String?
+    var naturalW: Double
+    var naturalH: Double
+    var sourceUrl: String?
+
+    var isLocked: Bool { locked == true }
+    var isHidden: Bool { hidden == true }
+    /// Can be picked on the canvas.
+    var selectable: Bool { !isLocked && !isHidden }
+
+    var isText: Bool { kind == "text" }
+    var degrees: Double { rotation ?? 0 }
+
+    /// Axis-aligned bounds, rotation included.
+    var bounds: CGRect {
+        let r = degrees * .pi / 180
+        if r == 0 { return CGRect(x: x, y: y, width: w, height: h) }
+        let c = abs(cos(r)), s = abs(sin(r))
+        let bw = w * c + h * s, bh = w * s + h * c
+        return CGRect(x: x + w / 2 - bw / 2, y: y + h / 2 - bh / 2, width: bw, height: bh)
+    }
+}
+
+enum Colors {
+    /// `#rrggbb` → components 0…1.
+    static func rgb(_ hex: String) -> (Double, Double, Double)? {
+        var s = hex.trimmingCharacters(in: .whitespaces)
+        if s.hasPrefix("#") { s.removeFirst() }
+        guard s.count == 6, let n = Int(s, radix: 16) else { return nil }
+        return (Double((n >> 16) & 255) / 255, Double((n >> 8) & 255) / 255, Double(n & 255) / 255)
+    }
+
+    static func cg(_ hex: String, alpha: Double = 1) -> CGColor {
+        let (r, g, b) = rgb(hex) ?? (0.97, 0.97, 0.96)
+        return CGColor(srgbRed: r, green: g, blue: b, alpha: alpha)
+    }
+
+    /// Dark enough for light text and patterns.
+    static func isDark(_ hex: String) -> Bool {
+        guard let (r, g, b) = rgb(hex) else { return false }
+        func lin(_ s: Double) -> Double { s <= 0.03928 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b) < 0.22
+    }
+}
+
+/// The library server's JSON API for what the canvas reads and saves itself.
+enum CanvasAPI {
+    static var origin = URL(string: "http://127.0.0.1")!
+
+    /// A board's layers and group names.
+    static func board(_ id: String, done: @escaping ([CanvasItem]?, [String: String]?) -> Void) {
+        struct G: Decodable { let id: String; let name: String }
+        let group = DispatchGroup()
+        var list: [CanvasItem]?
+        var groups: [String: String]?
+        group.enter()
+        URLSession.shared.dataTask(with: origin.appendingPathComponent("api/projects/\(id)/items")) { data, response, _ in
+            if ((response as? HTTPURLResponse)?.statusCode ?? 0) == 200, let data { list = try? JSONDecoder().decode([CanvasItem].self, from: data) }
+            group.leave()
+        }.resume()
+        group.enter()
+        URLSession.shared.dataTask(with: origin.appendingPathComponent("api/projects/\(id)/groups")) { data, response, _ in
+            if ((response as? HTTPURLResponse)?.statusCode ?? 0) == 200, let data, let gs = try? JSONDecoder().decode([G].self, from: data) {
+                groups = Dictionary(gs.map { ($0.id, $0.name) }, uniquingKeysWith: { a, _ in a })
+            }
+            group.leave()
+        }.resume()
+        group.notify(queue: .main) { done(list, groups) }
+    }
+
+    private static func write(_ method: String, _ path: String, _ body: Data?) -> String? {
+        var req = URLRequest(url: origin.appendingPathComponent(path))
+        req.httpMethod = method
+        req.setValue("1", forHTTPHeaderField: "X-Crunch")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = body
+        req.timeoutInterval = 30
+        let done = DispatchSemaphore(value: 0)
+        var error: String?
+        URLSession.shared.dataTask(with: req) { data, response, err in
+            let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+            if let err { error = err.localizedDescription } else if !(200..<300).contains(status) {
+                struct E: Decodable { let error: String }
+                error = data.flatMap { try? JSONDecoder().decode(E.self, from: $0).error } ?? "the library answered \(status)"
+            }
+            done.signal()
+        }.resume()
+        done.wait()
+        return error
+    }
+
+    /// Blocking writes, for the saving queue (never the main thread). nil when saved.
+    static func syncPut(_ items: [CanvasItem]) -> String? {
+        var out: String?
+        for start in stride(from: 0, to: items.count, by: 5000) {
+            let chunk = Array(items[start..<min(items.count, start + 5000)])
+            out = write("PUT", "api/items", try? JSONEncoder().encode(chunk))
+            if out != nil { break }
+        }
+        return out
+    }
+    static func syncDelete(_ ids: [String]) -> String? {
+        write("DELETE", "api/items", try? JSONEncoder().encode(["ids": ids]))
+    }
+
+    static func saveGroup(id: String, name: String, board: String, done: @escaping (String?) -> Void) {
+        let body = try? JSONSerialization.data(withJSONObject: [["id": id, "name": name, "projectId": board]])
+        DispatchQueue.global(qos: .userInitiated).async {
+            let e = write("PUT", "api/groups", body)
+            DispatchQueue.main.async { done(e) }
+        }
+    }
+
+    /// `wait`: block until saved (at most a second), for quitting.
+    static func saveView(board: String, view: BoardView, wait: Bool = false) {
+        var req = URLRequest(url: origin.appendingPathComponent("api/projects/\(board)"))
+        req.httpMethod = "PATCH"
+        req.setValue("1", forHTTPHeaderField: "X-Crunch")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONEncoder().encode(["view": view])
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { _, _, _ in done.signal() }.resume()
+        if wait { _ = done.wait(timeout: .now() + 1) }
+    }
+}

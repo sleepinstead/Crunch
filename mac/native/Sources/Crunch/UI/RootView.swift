@@ -1,0 +1,329 @@
+import AppKit
+import SwiftUI
+
+/// Everything over the canvas, in Crunch's design.
+struct RootView: View {
+    @EnvironmentObject var model: AppModel
+    @State private var anchors: [String: CGRect] = [:]
+
+    var body: some View {
+        let tone = model.tone
+        GeometryReader { g in
+            ZStack(alignment: .topLeading) {
+                // Empty board.
+                if model.loaded && model.items.isEmpty && model.pending == 0 {
+                    EmptyState().environment(\.tone, model.canvasTone).inFocusScope(model.chrome)
+                        .frame(width: g.size.width, height: g.size.height - CanvasView.dockSpace)
+                }
+
+                // The logo sits on the canvas, so it follows the canvas's tone; out of the way while a
+                // right-hand panel is open.
+                if model.settings.showName {
+                    BrandMark(dark: model.canvasTone.dark)
+                        .opacity(model.panel == "settings" ? 0 : 1)
+                        .animation(.easeOut(duration: 0.15), value: model.panel)
+                        .position(x: g.size.width - 16 - 18, y: 16 + 18)
+                        .allowsHitTesting(false)
+                }
+
+                SidebarView(size: g.size).inFocusScope(model.chrome)
+
+                VStack { Spacer(); DockView().inFocusScope(model.chrome) }
+                    .frame(width: g.size.width)
+                    .padding(.bottom, 18)
+
+                ToastsView().frame(width: g.size.width).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 74)
+
+                SettingsPanel(size: g.size)
+                TrashPanel(size: g.size)
+
+                popovers(in: g.size)
+                contextMenu(in: g.size)
+                FillPopupView()
+                dialogs(in: g.size)
+                if model.tour { OnboardingView(size: g.size) }
+                TooltipView()
+            }
+            .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+        }
+        .coordinateSpace(name: "root")
+        .onPreferenceChange(AnchorKey.self) { a in
+            anchors = a
+            model.panelFrames = a.filter { $0.key.hasPrefix("panel:") || $0.key.hasPrefix("open:") || $0.key.hasPrefix("sidebar:") }
+        }
+        // System pieces (scrollbars, text selection, the traffic lights, sheets) follow the
+        // interface's tone rather than the Mac's appearance.
+        .onAppear { model.window?.appearance = NSAppearance(named: tone.dark ? .darkAqua : .aqua) }
+        .onChange(of: tone.dark) { dark in model.window?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
+        .environment(\.tone, tone)
+        .environment(\.motion, model.motion)
+        .font(.jakarta(TypeSize.body, 500))
+        .foregroundStyle(tone.text)
+    }
+
+    // MARK: Popovers over the dock
+
+    @ViewBuilder private func popovers(in size: CGSize) -> some View {
+        if let which = model.popover, let a = anchors[which] {
+            dismissLayer { model.popover = nil; FillCenter.shared.close() }
+            Group {
+                if which == "background" { BackgroundPopover() } else { ZoomMenu() }
+            }
+            .chrome()
+            .transition(.opacity.combined(with: .offset(y: 4)).combined(with: .scale(scale: 0.98)))
+            .layoutPlaced(ClampedAt(point: CGPoint(x: a.midX, y: a.minY), above: true), size: size)
+        }
+    }
+
+    // MARK: Right-click menus
+
+    @ViewBuilder private func contextMenu(in size: CGSize) -> some View {
+        if let m = model.menu {
+            dismissLayer { model.menu = nil }
+            MenuList(entries: Menus.entries(for: m, model: model), onClose: { model.menu = nil })
+                .chrome()
+                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .topLeading)))
+                .layoutPlaced(m.kind == "tab"
+                    // A board's menu opens above the dock, at the pointer's x.
+                    ? ClampedAt(point: CGPoint(x: m.point.x, y: anchors["dock"]?.minY ?? m.point.y - 24), above: true)
+                    : ClampedAt(point: m.point), size: size)
+        }
+    }
+
+    /// Clicking outside a popover or menu closes it (and the click stops there).
+    private func dismissLayer(_ close: @escaping () -> Void) -> some View {
+        Color.black.opacity(0.0001).ignoresSafeArea().onTapGesture(perform: close).chrome()
+            .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in close() })
+    }
+
+    // MARK: Dialogs
+
+    @ViewBuilder private func dialogs(in size: CGSize) -> some View {
+        if model.confirmDelete != nil || model.showKeys || model.showVersions || model.urlDialog != nil || model.updateOffer != nil {
+            Color.hex(0x0F0F0F, 0.2).ignoresSafeArea().chrome().accessibilityHidden(true)
+                .onTapGesture { closeTopDialog() }
+                .transition(.opacity)
+            Group {
+                if let p = model.confirmDelete {
+                    ConfirmDialog(title: "Delete “\(p.name)”?",
+                                  text: "This removes the board. Its images and text move to Recently deleted, where you can restore them.",
+                                  confirm: "Delete board", onConfirm: { model.delete(board: p) }, onClose: { model.confirmDelete = nil })
+                } else if let at = model.urlDialog {
+                    UrlDialog(onClose: { model.urlDialog = nil }) { url in model.ingest([.url(url, fallback: nil)], at: at) }
+                } else if model.showKeys {
+                    ShortcutsDialog { model.showKeys = false }
+                } else if model.showVersions {
+                    VersionsDialog()
+                } else if let offer = model.updateOffer {
+                    UpdateDialog(offer: offer)
+                }
+            }
+            .chrome()
+            .frame(width: size.width, height: size.height)
+            .transition(.opacity.combined(with: .scale(scale: 0.98)))
+        }
+    }
+
+    /// A click on the dim backdrop: closes the dialog, as Escape does (not an update in progress).
+    private func closeTopDialog() { model.escape() }
+}
+
+extension View {
+    /// Place this view with a custom layout inside a container of the given size.
+    func layoutPlaced<L: Layout>(_ layout: L, size: CGSize) -> some View {
+        layout { self }.frame(width: size.width, height: size.height)
+    }
+}
+
+/// "Collect your first inspiration" on an empty board.
+struct EmptyState: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
+    var body: some View {
+        VStack(spacing: 0) {
+            Text("Collect your first inspiration").font(.jakarta(TypeSize.title, 600)).foregroundStyle(t.text)
+            HStack(spacing: 0) {
+                Text("Paste an image or link with ")
+                Text("⌘V").font(.system(size: 11, weight: .semibold)).kerning(0.2).foregroundStyle(t.text)
+                    .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 20)
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(t.surface))
+                    .overlay(RoundedRectangle(cornerRadius: Metric.Radius.sm).strokeBorder(t.borderStrong, lineWidth: 1))
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(t.borderStrong).offset(y: 1))
+                    .padding(.horizontal, 3)
+                Text(", or drop files anywhere.")
+            }
+            .font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2).padding(.top, 6)
+            HStack(spacing: 8) {
+                Button { model.chooseUpload(at: .center) } label: { Label { Text("Upload") } icon: { Icon("Upload", size: 14) } }
+                    .buttonStyle(KeyButtonStyle(look: .light, height: 36, padX: 14, radius: 10))
+                Button { model.urlDialog = .center } label: { Label { Text("From URL") } icon: { Icon("Link2", size: 14) } }
+                    .buttonStyle(KeyButtonStyle(look: .light, height: 36, padX: 14, radius: 10))
+            }
+            .labelStyle(TightLabel())
+            .padding(.top, 16)
+            .chrome()
+        }
+        .multilineTextAlignment(.center)
+    }
+}
+
+struct TightLabel: LabelStyle {
+    func makeBody(configuration: Configuration) -> some View { HStack(spacing: 6) { configuration.icon; configuration.title } }
+}
+
+struct ConfirmDialog: View {
+    let title: String, text: String, confirm: String
+    let onConfirm: () -> Void, onClose: () -> Void
+    var body: some View {
+        DialogBox {
+            VStack(alignment: .leading, spacing: 0) {
+                DialogTitle(text: title)
+                DialogText(text: text)
+                HStack(spacing: 8) {
+                    Spacer()
+                    Button("Cancel", action: onClose).buttonStyle(BtnStyle(kind: .secondary))
+                    Button(confirm) { onConfirm(); onClose() }.buttonStyle(BtnStyle(kind: .danger))
+                }
+                .padding(.top, 20)
+            }
+        }
+        // Return straight away cancels: it must never destroy anything. Tab reaches the buttons.
+        .focusScope("confirm", defaultAction: onClose)
+    }
+}
+
+struct UrlDialog: View {
+    let onClose: () -> Void
+    let onSubmit: (String) -> Void
+    @State private var value = ""
+    @State private var focused = true
+    @Environment(\.tone) private var t
+    private var valid: Bool { value.trimmingCharacters(in: .whitespaces).range(of: "^(https?://|data:image/)\\S+$", options: [.regularExpression, .caseInsensitive]) != nil }
+
+    var body: some View {
+        DialogBox {
+            VStack(alignment: .leading, spacing: 0) {
+                DialogTitle(text: "Add image from URL")
+                DialogText(text: "Paste an image link or a page link. The image is downloaded and kept on this machine.")
+                HStack(spacing: 8) {
+                    DialogField(placeholder: "https://…", text: $value, focused: $focused, tone: t, onSubmit: submit, onCancel: onClose)
+                        .modifier(FieldStyle(focused: focused))
+                        .focusItem("url", ring: false, onFocus: { focused = true }, focusedNow: focused)
+                    Button("Add", action: submit).buttonStyle(BtnStyle(kind: .primary)).disabled(!valid)
+                }
+                .padding(.top, 16)
+            }
+        }
+        .focusScope("url", defaultAction: submit, initial: "url")
+    }
+
+    private func submit() {
+        guard valid else { return }
+        onSubmit(value.trimmingCharacters(in: .whitespaces))
+        onClose()
+    }
+}
+
+/// A dialog's text field: takes the keyboard as soon as it is in the window (however the dialog
+/// was opened), Return submits, Escape cancels.
+struct DialogField: NSViewRepresentable {
+    let placeholder: String
+    /// Its name for VoiceOver.
+    var accessibilityName = "Image link"
+    @Binding var text: String
+    @Binding var focused: Bool
+    let tone: Tone
+    let onSubmit: () -> Void
+    let onCancel: () -> Void
+
+    func makeNSView(context: Context) -> NSTextField {
+        let f = AutoFocusField(string: text)
+        f.placeholderString = placeholder
+        f.setAccessibilityLabel(accessibilityName)
+        f.isBordered = false
+        f.drawsBackground = false
+        f.focusRingType = .none
+        f.font = Fonts.jakarta(size: 13, weight: 400) as NSFont
+        f.lineBreakMode = .byTruncatingTail
+        f.cell?.isScrollable = true
+        f.cell?.wraps = false
+        f.delegate = context.coordinator
+        return f
+    }
+    func updateNSView(_ f: NSTextField, context: Context) {
+        context.coordinator.parent = self
+        if f.stringValue != text { f.stringValue = text }
+        // Asked for the keyboard (Tab back to the field).
+        if focused, f.currentEditor() == nil, let w = f.window { DispatchQueue.main.async { w.makeFirstResponder(f) } }
+        // The interface's own colours, not the system appearance's.
+        f.textColor = NSColor(tone.text)
+        f.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
+            .foregroundColor: NSColor(tone.text3), .font: Fonts.jakarta(size: 13, weight: 400) as NSFont,
+        ])
+        (f.currentEditor() as? NSTextView)?.insertionPointColor = NSColor(tone.text)
+    }
+    func makeCoordinator() -> C { C(self) }
+
+    final class C: NSObject, NSTextFieldDelegate {
+        var parent: DialogField
+        init(_ p: DialogField) { parent = p }
+        func controlTextDidChange(_ obj: Notification) { parent.text = (obj.object as? NSTextField)?.stringValue ?? "" }
+        func controlTextDidBeginEditing(_ obj: Notification) { parent.focused = true }
+        func controlTextDidEndEditing(_ obj: Notification) { parent.focused = false }
+        func control(_ control: NSControl, textView: NSTextView, doCommandBy sel: Selector) -> Bool {
+            if sel == #selector(NSResponder.insertNewline(_:)) { parent.onSubmit(); return true }
+            if sel == #selector(NSResponder.cancelOperation(_:)) { parent.onCancel(); return true }
+            return false
+        }
+    }
+
+    final class AutoFocusField: NSTextField {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard window != nil else { return }
+            DispatchQueue.main.async { [weak self] in
+                guard let self, let w = self.window else { return }
+                w.makeFirstResponder(self)
+            }
+        }
+    }
+}
+
+struct ShortcutsDialog: View {
+    let onClose: () -> Void
+    @Environment(\.tone) private var t
+    static let rows: [(String, String)] = [
+        ("⌘ V", "Paste image or link"), ("Drop", "Add files or web images"), ("Drag empty canvas", "Select area"),
+        ("Space + drag", "Pan"), ("Scroll", "Pan"), ("Pinch / ⌘ scroll", "Zoom"), ("⇧ 1", "Zoom to fit"), ("⇧ 0", "Zoom to 100%"),
+        ("Double-click", "Focus an image"), ("⌥ drag", "Duplicate while moving"), ("Drag outside a corner", "Rotate (⇧ snaps 15°)"),
+        ("⇧ R", "Rotate 90°"), ("Tab", "Next layer (⇧ previous)"), ("T, then click", "Add text"), ("Double-click / ↵", "Edit text"), ("⌘ D", "Duplicate"),
+        ("[  ]", "Send back / bring front"), ("⌘ Z", "Undo"), ("⌘ ,", "Settings"), ("⌘ S", "Show or hide sidebar"), ("⌫", "Delete"), ("⌥ 1–9", "Switch project"),
+    ]
+    var body: some View {
+        DialogBox {
+            VStack(alignment: .leading, spacing: 0) {
+                HStack {
+                    DialogTitle(text: "Shortcuts")
+                    Spacer()
+                    IconButton(icon: "X", action: onClose)
+                }
+                VStack(spacing: 0) {
+                    ForEach(Array(Self.rows.enumerated()), id: \.offset) { i, r in
+                        VStack(spacing: 0) {
+                            if i > 0 { Rectangle().fill(t.border).frame(height: 1) }
+                            HStack {
+                                Text(r.1).font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2)
+                                Spacer()
+                                Kbd(text: r.0)
+                            }
+                            .padding(.vertical, 7)
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+                .padding(.top, 14)
+            }
+        }
+        .focusScope("shortcuts", defaultAction: onClose)
+    }
+}

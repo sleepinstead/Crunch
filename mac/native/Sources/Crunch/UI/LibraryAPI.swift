@@ -1,0 +1,139 @@
+import Foundation
+import UniformTypeIdentifiers
+
+/// A board (the same shape as the library's `/api/projects`).
+struct Project: Codable, Equatable, Identifiable {
+    var id: String
+    var name: String
+    var position: Double?
+    var pattern: String
+    var bgColor: String
+    var density: Double
+    var view: BoardView
+}
+
+struct Asset: Decodable {
+    let id: String
+    let src: String
+    let width: Double
+    let height: Double
+    let sourceUrl: String?
+}
+
+struct TrashItem: Decodable, Identifiable, Equatable {
+    let id: String
+    let kind: String
+    let text: String?
+    let name: String?
+    let projectId: String
+    let projectName: String
+    let projectExists: Bool
+    let deletedAt: Double
+    let src: String
+    let width: Double
+    let height: Double
+    let sourceUrl: String?
+}
+
+struct LibraryStats: Decodable { let images: Int; let bytes: Double; let projects: Int }
+
+struct ImportResult: Decodable { let projects: Int; let items: Int; let images: Int; let trash: Int; let skippedImages: Int }
+
+struct APIError: LocalizedError {
+    let message: String
+    var errorDescription: String? { message }
+}
+
+/// The library server's API (core/src/server.rs), used by the native interface.
+enum LibraryAPI {
+    static var origin: URL { CanvasAPI.origin }
+
+    private static func request(_ method: String, _ path: String, json: Any? = nil, body: Data? = nil, contentType: String? = nil, headers: [String: String] = [:]) async throws -> Data {
+        var req = URLRequest(url: origin.appendingPathComponent(path))
+        req.httpMethod = method
+        req.setValue("1", forHTTPHeaderField: "X-Crunch")
+        if let json {
+            req.httpBody = try JSONSerialization.data(withJSONObject: json)
+            req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        } else if let body {
+            req.httpBody = body
+            req.setValue(contentType ?? "application/octet-stream", forHTTPHeaderField: "Content-Type")
+        }
+        for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
+        req.timeoutInterval = 120
+        let (data, response) = try await URLSession.shared.data(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            struct E: Decodable { let error: String }
+            throw APIError(message: (try? JSONDecoder().decode(E.self, from: data).error) ?? "Request failed (\(status))")
+        }
+        return data
+    }
+
+    private static func get<T: Decodable>(_ path: String, as: T.Type) async throws -> T {
+        try JSONDecoder().decode(T.self, from: try await request("GET", path))
+    }
+
+    // Boards
+    static func projects() async throws -> [Project] { try await get("api/projects", as: [Project].self) }
+    static func createProject(_ name: String) async throws -> Project {
+        try JSONDecoder().decode(Project.self, from: try await request("POST", "api/projects", json: ["name": name]))
+    }
+    static func updateProject(_ id: String, _ patch: [String: Any]) async throws {
+        _ = try await request("PATCH", "api/projects/\(id)", json: patch)
+    }
+    static func reorderProjects(_ ids: [String]) async throws { _ = try await request("POST", "api/projects/reorder", json: ["ids": ids]) }
+    static func deleteProject(_ id: String) async throws { _ = try await request("DELETE", "api/projects/\(id)") }
+
+    // Settings
+    static func settings() async throws -> [String: Any] {
+        (try JSONSerialization.jsonObject(with: try await request("GET", "api/settings")) as? [String: Any]) ?? [:]
+    }
+    static func updateSettings(_ patch: [String: Any]) async throws { _ = try await request("PATCH", "api/settings", json: patch) }
+    static func stats() async throws -> LibraryStats { try await get("api/stats", as: LibraryStats.self) }
+
+    // Recently deleted
+    static func trash() async throws -> [TrashItem] { try await get("api/trash", as: [TrashItem].self) }
+    struct Restored: Decodable { struct R: Decodable { let id: String; let projectId: String }; let restored: [R] }
+    static func restore(_ ids: [String], fallback: String) async throws -> Restored {
+        try JSONDecoder().decode(Restored.self, from: try await request("POST", "api/trash/restore", json: ["ids": ids, "fallbackProjectId": fallback]))
+    }
+    static func purge(ids: [String]) async throws { _ = try await request("DELETE", "api/trash", json: ["ids": ids]) }
+    static func purge(before: Double) async throws { _ = try await request("DELETE", "api/trash", json: ["before": before]) }
+
+    // Adding images
+    static func asset(_ id: String) async throws -> Asset { try await get("api/assets/\(id)", as: Asset.self) }
+    static func upload(_ data: Data, type: String, sourceUrl: String? = nil) async throws -> Asset {
+        var headers: [String: String] = [:]
+        if let sourceUrl { headers["X-Source-Url"] = sourceUrl.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))) }
+        return try JSONDecoder().decode(Asset.self, from: try await request("POST", "api/assets/upload", body: data, contentType: type, headers: headers))
+    }
+    static func assetFromURL(_ url: String) async throws -> Asset {
+        try JSONDecoder().decode(Asset.self, from: try await request("POST", "api/assets/url", json: ["url": url]))
+    }
+
+    // Export and import
+    static func exportLibrary(to dest: URL) async throws {
+        var req = URLRequest(url: origin.appendingPathComponent("api/export"))
+        req.timeoutInterval = 600
+        let (tmp, response) = try await URLSession.shared.download(for: req)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else { throw APIError(message: "Export failed (\(status))") }
+        if FileManager.default.fileExists(atPath: dest.path) { try FileManager.default.removeItem(at: dest) }
+        try FileManager.default.moveItem(at: tmp, to: dest)
+    }
+    static func importLibrary(from file: URL) async throws -> ImportResult {
+        var req = URLRequest(url: origin.appendingPathComponent("api/import"))
+        req.httpMethod = "POST"
+        req.setValue("1", forHTTPHeaderField: "X-Crunch")
+        req.setValue("application/x-tar", forHTTPHeaderField: "Content-Type")
+        req.timeoutInterval = 600
+        let (data, response) = try await URLSession.shared.upload(for: req, fromFile: file)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            struct E: Decodable { let error: String }
+            throw APIError(message: (try? JSONDecoder().decode(E.self, from: data).error) ?? "Import failed (\(status))")
+        }
+        return try JSONDecoder().decode(ImportResult.self, from: data)
+    }
+}

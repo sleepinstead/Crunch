@@ -1,0 +1,29 @@
+[package]
+name = "crunch-core"
+description = "Crunch's local library server: the /api and /files contract the canvas UI uses"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[lib]
+name = "crunch_core"
+
+[[bin]]
+name = "crunch-server"
+path = "src/bin/crunch-server.rs"
+
+[dependencies]
+axum = "0.8.9"
+base64 = "0.22"
+bytes = "1"
+futures-util = "0.3"
+imagesize = { version = "0.15.0", default-features = false, features = ["bmp", "dds", "gif", "heif", "ico", "jpeg", "jxl", "ktx2", "png", "pnm", "psd", "tga", "tiff", "webp"] }
+libc = "0.2"
+regex = "1"
+reqwest = { version = "0.13.5", default-features = false, features = ["native-tls", "stream"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+sha2 = "0.11.2"
+tokio = { version = "1.54.1", features = ["full"] }
+url = "2.5.9"
+uuid = { version = "1.29.3", features = ["v4"] }

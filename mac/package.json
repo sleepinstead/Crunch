@@ -1,0 +1,21 @@
+{
+  "name": "crunch-mac",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Crunch for Mac: a native AppKit/SwiftUI app with a Rust library core. Node is only used for the API tests.",
+  "scripts": {
+    "dev": "CRUNCH_APP_ONLY=1 CRUNCH_BUNDLE_ID=com.crunch.canvas.dev scripts/build-native.sh && CRUNCH_DATA_DIR=.dev-library target/native/Crunch.app/Contents/MacOS/crunch",
+    "build": "scripts/build-native.sh",
+    "server": "cargo run -p crunch-core --bin crunch-server --",
+    "typecheck": "tsc --noEmit -p test",
+    "test": "cargo test --workspace && npm run test:api",
+    "test:api": "cargo build -p crunch-core --bin crunch-server && node --disable-warning=ExperimentalWarning --test \"test/*.test.ts\"",
+    "icons": "sh scripts/make-icons.sh"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.7",
+    "typescript": "^7.0.2"
+  },
+  "license": "MIT"
+}

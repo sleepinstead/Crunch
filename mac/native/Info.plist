@@ -1,0 +1,41 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>CFBundleDevelopmentRegion</key><string>en</string>
+	<key>CFBundleDisplayName</key><string>Crunch</string>
+	<key>CFBundleExecutable</key><string>crunch</string>
+	<key>CFBundleIconFile</key><string>icon</string>
+	<key>CFBundleIdentifier</key><string>__BUNDLE_ID__</string>
+	<key>CFBundleInfoDictionaryVersion</key><string>6.0</string>
+	<key>CFBundleName</key><string>Crunch</string>
+	<key>CFBundlePackageType</key><string>APPL</string>
+	<key>CFBundleShortVersionString</key><string>__VERSION__</string>
+	<key>CFBundleVersion</key><string>__VERSION__</string>
+	<key>LSApplicationCategoryType</key><string>public.app-category.graphics-design</string>
+	<key>LSMinimumSystemVersion</key><string>13.0</string>
+	<key>NSHighResolutionCapable</key><true/>
+	<key>NSHumanReadableCopyright</key><string>MIT License</string>
+	<key>NSPrincipalClass</key><string>NSApplication</string>
+	<key>NSSupportsAutomaticGraphicsSwitching</key><true/>
+	<key>UTExportedTypeDeclarations</key>
+	<array>
+		<dict>
+			<key>UTTypeIdentifier</key><string>com.crunch.backup</string>
+			<key>UTTypeDescription</key><string>Crunch Backup</string>
+			<key>UTTypeConformsTo</key><array><string>public.data</string><string>public.archive</string></array>
+			<key>UTTypeTagSpecification</key><dict><key>public.filename-extension</key><array><string>crunch</string></array></dict>
+		</dict>
+	</array>
+	<key>CFBundleDocumentTypes</key>
+	<array>
+		<dict>
+			<key>CFBundleTypeName</key><string>Crunch Backup</string>
+			<key>CFBundleTypeRole</key><string>Viewer</string>
+			<key>LSHandlerRank</key><string>Owner</string>
+			<key>LSItemContentTypes</key><array><string>com.crunch.backup</string></array>
+		</dict>
+	</array>
+	<key>CrunchUpdatePublicKey</key><string>dW50cnVzdGVkIGNvbW1lbnQ6IG1pbmlzaWduIHB1YmxpYyBrZXk6IEFEQUY4NTVFOTJCMzFCOUIKUldTYkc3T1NYb1d2cmYrSDhYdm12WmpWUFJRQXlOSDBTRUtRRVU5WkZ5bTJEaVB6NzY1ZWxYYW8K</string>
+</dict>
+</plist>

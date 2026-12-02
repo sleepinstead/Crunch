@@ -1,0 +1,5 @@
+module CCrunch [system] {
+    header "../../../ffi/include/crunch_ffi.h"
+    link "crunch_ffi"
+    export *
+}

@@ -10,7 +10,7 @@ struct AppSettings: Equatable {
     var showName = true
     var fadeDock = true
     var newPattern = "dots"
-    var newColor = "#F7F7F5"
+    var newColor = "#FFFFFF"
     var snapping = true
     var snapSpacing = true
     var showSizeLabel = true

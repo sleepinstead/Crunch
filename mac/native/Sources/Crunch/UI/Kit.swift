@@ -360,6 +360,8 @@ struct StepSlider: View {
 struct FieldStyle: ViewModifier {
     var focused: Bool
     var height: CGFloat = 32
+    /// The accent ring and halo while typing; off where a plain border reads better.
+    var accent = true
     @Environment(\.tone) private var t
     func body(content: Content) -> some View {
         content
@@ -369,8 +371,8 @@ struct FieldStyle: ViewModifier {
             .padding(.horizontal, 10)
             .frame(height: height)
             .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .circular).fill(t.surfaceSunk))
-            .insetRing(focused ? t.accent : t.border, radius: Metric.Radius.field)
-            .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .circular).stroke(focused ? t.accentSoft : .clear, lineWidth: 6).padding(-1.5))
+            .insetRing(focused && accent ? t.accent : t.border, radius: Metric.Radius.field)
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .circular).stroke(focused && accent ? t.accentSoft : .clear, lineWidth: 6).padding(-1.5))
     }
 }
 

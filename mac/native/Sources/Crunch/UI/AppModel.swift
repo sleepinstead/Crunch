@@ -72,6 +72,12 @@ final class AppModel: ObservableObject {
     /// something opened from it is up (a dialog, menu, popover or colour picker) or the click is on
     /// the dock button that toggles it.
     func closePanelIfOutside(_ p: CGPoint) {
+        // An open colour popup closes first, on its own (its chip toggles it itself).
+        let fills = FillCenter.shared
+        if let popup = fills.popup {
+            if !fills.frame.contains(p) && !popup.anchor.insetBy(dx: -4, dy: -4).contains(p) { fills.close() }
+            return
+        }
         guard let panel, !modalOpen, menu == nil, popover == nil, FillCenter.shared.popup == nil else { return }
         let name = panel == "trash" ? "Recently deleted" : "Settings"
         if panelFrames["panel:\(name)"]?.contains(p) == true { return }

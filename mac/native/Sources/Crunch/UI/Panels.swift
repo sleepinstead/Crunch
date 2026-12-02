@@ -139,7 +139,7 @@ struct SettingsPanel: View {
                                       selection: s.newPattern, compact: true) { v in model.change(["newPattern": v]) { $0.newPattern = v } }
                         }
                         SetRow(title: "Background color", stack: true) {
-                            FillRow(id: "new-color", color: s.newColor, autoColor: s.newColor, allowAuto: false, title: "New canvas color", swatches: boardSwatches, host: frame,
+                            FillRow(id: "new-color", color: s.newColor, autoColor: s.newColor, allowAuto: false, title: "New canvas color", swatches: boardSwatches, host: model.panelFrames["panel:Settings"] ?? frame,
                                     onCommit: { c in if let c { model.change(["newColor": c]) { $0.newColor = c } } },
                                     onPreview: { c in model.change(["newColor": c]) { $0.newColor = c } })
                         }
@@ -165,7 +165,7 @@ struct SettingsPanel: View {
                 .padding(.horizontal, 12).padding(.bottom, 16)
             }
         }
-        .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) } })
+        .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
         .onChange(of: model.panel) { p in if p == "settings" { loadStats() } }
     }
 

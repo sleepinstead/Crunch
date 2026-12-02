@@ -68,7 +68,7 @@ struct SidebarView: View {
             .padding(10)
             ScrollView {
                 Group {
-                    if model.sidebarTab == "layers" { LayersTab() } else { DesignTab(host: frame) }
+                    if model.sidebarTab == "layers" { LayersTab() } else { DesignTab(host: model.panelFrames["sidebar:panel"] ?? frame) }
                 }
                 .padding(.horizontal, 6).padding(.bottom, 64)
             }

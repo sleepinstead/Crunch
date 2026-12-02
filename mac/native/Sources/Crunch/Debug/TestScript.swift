@@ -128,6 +128,7 @@ enum TestScript {
         switch what {
         case "board": if let n = Int(arg), n < model.projects.count { model.select(board: model.projects[n].id) }
         case "panel": model.toggle(panel: arg)
+        case "popover": model.popover = arg
         case "tour": model.tour = arg == "on"
         case "sidebar": model.sidebarOpen = arg == "on"
         case "sidetab": model.sidebarTab = arg

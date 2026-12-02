@@ -314,7 +314,7 @@ pub fn import_manifest(
                     non_empty(s(&p["name"], 120, "Imported")).unwrap_or_else(|| "Imported".into()),
                     position,
                     pattern(&p["pattern"]),
-                    hex(&p["bg_color"]).unwrap_or_else(|| "#F7F7F5".into()),
+                    hex(&p["bg_color"]).unwrap_or_else(|| "#FFFFFF".into()),
                     fin(&p["density"], 1.0, 0.25, 4.0),
                     coord(&p["view_x"], 0.0),
                     coord(&p["view_y"], 0.0),
@@ -558,7 +558,7 @@ mod tests {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
             })
             .unwrap();
-        assert_eq!(p, ("Imported".into(), "dots".into(), "#F7F7F5".into(), 64.0, 1.0));
+        assert_eq!(p, ("Imported".into(), "dots".into(), "#FFFFFF".into(), 64.0, 1.0));
         let i: (f64, Option<i64>, f64, f64, f64) = c
             .query_row("SELECT font_size, font_weight, x, w, rotation FROM items", [], |r| {
                 Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))

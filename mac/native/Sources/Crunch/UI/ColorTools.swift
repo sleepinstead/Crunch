@@ -39,6 +39,9 @@ enum ColorMath {
 struct ColorPickerView: View {
     let value: String
     var showHex = true
+    /// Quick colours in the hex row (the background pickers' light and dark).
+    var swatches: [String] = []
+    var onSwatch: (String) -> Void = { _ in }
     let onChange: (String) -> Void
     @Environment(\.tone) private var t
     @State private var hsv = HSV(h: 0, s: 0, v: 0)
@@ -126,11 +129,13 @@ struct ColorPickerView: View {
 
             if showHex {
                 HStack(spacing: 8) {
-                    RoundedRectangle(cornerRadius: Metric.Radius.field).fill(Color.hex(ColorMath.hex(hsv))).frame(width: 32, height: Metric.control)
-                        .insetRing(Color(white: 0.5, opacity: 0.3), radius: 8)
+                    if swatches.isEmpty {
+                        RoundedRectangle(cornerRadius: Metric.Radius.field).fill(Color.hex(ColorMath.hex(hsv))).frame(width: 32, height: Metric.control)
+                            .insetRing(Color(white: 0.5, opacity: 0.3), radius: 8)
+                    }
                     TextField("", text: $hexText)
                         .focused($hexFocused)
-                        .modifier(FieldStyle(focused: hexFocused))
+                        .modifier(FieldStyle(focused: hexFocused, accent: false))
                         .font(.jakarta(TypeSize.body, 400, tabular: true))
                         .onChange(of: hexText) { v in
                             if let n = ColorMath.normalize(v), v.replacingOccurrences(of: "#", with: "").count == 6 {
@@ -143,6 +148,14 @@ struct ColorPickerView: View {
                         .onChange(of: hexFocused) { if !$0 { hexText = last.uppercased() } }
                         .focusItem(ring: false, onFocus: { hexFocused = true }, focusedNow: hexFocused)
                         .accessibilityLabel("Hex colour")
+                    ForEach(swatches, id: \.self) { c in
+                        Swatch(color: c, on: last.uppercased() == c, radius: Metric.Radius.field, ring: false, size: Metric.control) {
+                            hsv = ColorMath.hsv(c)
+                            last = c
+                            hexText = c
+                            onSwatch(c)
+                        }
+                    }
                 }
             }
         }
@@ -188,7 +201,21 @@ final class FillCenter: ObservableObject {
         let onCommit: (String?) -> Void
     }
     @Published var popup: Popup?
+    /// Where the open popup is, in root coordinates.
+    var frame: CGRect = .zero
+    weak var window: NSWindow?
     func close() { popup = nil }
+
+    /// The part of the window that can be seen: inside it and clear of the menu bar and Dock.
+    func visibleArea(in size: CGSize) -> CGRect {
+        let all = CGRect(origin: .zero, size: size)
+        guard let w = window, let screen = w.screen else { return all }
+        let vis = w.frame.intersection(screen.visibleFrame)
+        guard !vis.isEmpty else { return all }
+        // Window coordinates (bottom-left origin) to root coordinates (top-left origin).
+        let r = CGRect(x: vis.minX - w.frame.minX, y: w.frame.maxY - vis.maxY, width: vis.width, height: vis.height)
+        return r.intersection(all)
+    }
 }
 
 /// Figma-style fill: a chip and the hex value; the chip opens the picker.
@@ -205,7 +232,8 @@ struct FillRow: View {
     let onCommit: (String?) -> Void
     let onPreview: (String) -> Void
 
-    static let textColors = ["#191919", "#FFFFFF", "#6B6B6B", "#E03E3E", "#D9730D", "#DFAB01", "#0F7B6C", "#2383E2", "#9065B0"]
+    /// Text colours have no quick swatches: the picker alone.
+    static let textColors: [String] = []
 
     @Environment(\.tone) private var t
     @ObservedObject private var fills = FillCenter.shared
@@ -268,7 +296,7 @@ struct FillRow: View {
         .padding(.horizontal, 4)
         .frame(height: Metric.small)
         .background(RoundedRectangle(cornerRadius: Metric.Radius.field).fill(t.surfaceSunk))
-        .insetRing(focused ? t.accent : hover ? t.border : .clear, radius: Metric.Radius.field)
+        .insetRing(focused || hover ? t.border : .clear, radius: Metric.Radius.field)
         .onHover { hover = $0 }
         .onAppear(perform: resetHex)
         // onChange runs with this view's previous values: use the new one it passes in.
@@ -306,11 +334,13 @@ struct FillPopupView: View {
         GeometryReader { g in
             if let p = fills.popup {
                 let w: CGFloat = 244
-                let onRight = p.host.midX > g.size.width / 2
+                let area = fills.visibleArea(in: g.size)
+                // Beside the panel it came from, on the side with room; else lined up with its chip.
                 let left: CGFloat = {
-                    var l = onRight ? p.host.minX - 10 - w : p.host.maxX + 10
-                    if l < 8 || l + w > g.size.width - 8 { l = max(8, min(p.anchor.minX, g.size.width - w - 8)) }
-                    return l
+                    let leftSide = p.host.minX - 10 - w, rightSide = p.host.maxX + 10
+                    let preferLeft = p.host.midX > area.midX
+                    for l in preferLeft ? [leftSide, rightSide] : [rightSide, leftSide] where l >= area.minX + 8 && l + w <= area.maxX - 8 { return l }
+                    return max(area.minX + 8, min(p.anchor.minX, area.maxX - w - 8))
                 }()
                 VStack(alignment: .leading, spacing: 0) {
                     HStack {
@@ -328,20 +358,14 @@ struct FillPopupView: View {
                         }
                     }
                     .padding(.bottom, 10)
-                    ColorPickerView(value: p.value) { c in
+                    ColorPickerView(value: p.value, swatches: p.swatches, onSwatch: { c in
+                        fills.popup?.value = c
+                        fills.popup?.isAuto = false
+                        p.onCommit(c)
+                    }) { c in
                         fills.popup?.value = c
                         fills.popup?.isAuto = false
                         p.onPreview(c)
-                    }
-                    Text("Swatches").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).padding(.top, 12).padding(.bottom, 8)
-                    HStack(spacing: 5) {
-                        ForEach(p.swatches, id: \.self) { c in
-                            Swatch(color: c, on: !p.isAuto && p.value.uppercased() == c, radius: 6) {
-                                fills.popup?.value = c
-                                fills.popup?.isAuto = false
-                                p.onCommit(c)
-                            }
-                        }
                     }
                 }
                 .padding(10)
@@ -351,20 +375,24 @@ struct FillPopupView: View {
                 .accessibilityLabel(p.title)
                 .focusScope("color")
                 .chrome()
-                .modifier(TopClamp(left: left, top: p.anchor.minY - 12, container: g.size))
+                .modifier(TopClamp(left: left, width: w, top: p.anchor.minY - 12, area: area))
             }
         }
     }
 }
 
+/// Places the popup at its top-left, kept inside the visible area, and records where it is so a
+/// click outside it can close it.
 private struct TopClamp: ViewModifier {
-    let left: CGFloat, top: CGFloat
-    let container: CGSize
+    let left: CGFloat, width: CGFloat, top: CGFloat
+    let area: CGRect
     @State private var h: CGFloat = 0
     func body(content: Content) -> some View {
-        content
+        let y = max(area.minY + 8, min(top, area.maxY - h - 8))
+        FillCenter.shared.frame = CGRect(x: left, y: y, width: width, height: h)
+        return content
             .background(GeometryReader { g in Color.clear.onAppear { h = g.size.height }.onChange(of: g.size.height) { h = $0 } })
-            .offset(x: left, y: max(8, min(top, container.height - h - 8)))
+            .offset(x: left, y: y)
     }
 }
 
@@ -372,17 +400,22 @@ private struct TopClamp: ViewModifier {
 struct Swatch: View {
     let color: String
     let on: Bool
-    var radius: CGFloat = 8
+    var radius: CGFloat = Metric.Radius.sm
+    /// The accent ring around the chosen swatch.
+    var ring = true
+    /// Every swatch in the app: a rounded square this size.
+    static let standard: CGFloat = 24
+    var size: CGFloat = Swatch.standard
     let action: () -> Void
     @Environment(\.tone) private var t
     @State private var hover = false
     var body: some View {
         Button(action: action) {
             RoundedRectangle(cornerRadius: radius).fill(Color.hex(color))
-                .aspectRatio(1, contentMode: .fit)
+                .frame(width: size, height: size)
                 .insetRing(Color(white: 0.5, opacity: 0.3), radius: radius)
-                .overlay(RoundedRectangle(cornerRadius: radius + 2).stroke(on ? t.surface : .clear, lineWidth: 2).padding(-1))
-                .overlay(RoundedRectangle(cornerRadius: radius + 3.5).stroke(on ? t.accent : .clear, lineWidth: 1.5).padding(-2.75))
+                .overlay(RoundedRectangle(cornerRadius: radius + 2).stroke(on && ring ? t.surface : .clear, lineWidth: 2).padding(-1))
+                .overlay(RoundedRectangle(cornerRadius: radius + 3.5).stroke(on && ring ? t.accent : .clear, lineWidth: 1.5).padding(-2.75))
                 .scaleEffect(hover ? 1.08 : 1)
                 .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12), value: hover)
         }

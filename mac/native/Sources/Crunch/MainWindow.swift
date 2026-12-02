@@ -56,6 +56,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
         window.center()
         window.setFrameAutosaveName("Crunch")
         model.window = window
+        FillCenter.shared.window = window
         keyMonitor = model.installKeys()
         // The pointer, for the sidebar's hover peeking (UI/SidebarPeek.swift).
         window.acceptsMouseMovedEvents = true

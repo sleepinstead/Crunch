@@ -244,7 +244,7 @@ fn create_project(conn: &Connection, name: &str) -> Result<Map<String, Value>> {
         Some(p @ ("dots" | "grid" | "plain")) => p.to_string(),
         _ => "dots".into(),
     };
-    let color = hex_color(s.get("newColor")).unwrap_or_else(|| "#F7F7F5".into());
+    let color = hex_color(s.get("newColor")).unwrap_or_else(|| "#FFFFFF".into());
     conn.execute(
         "INSERT INTO projects (id, name, position, pattern, bg_color, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
         params![pid, name, max.unwrap_or(0.0) + 1.0, pattern, color, now, now],

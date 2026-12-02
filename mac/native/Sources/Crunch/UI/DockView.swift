@@ -4,7 +4,8 @@ import SwiftUI
 // The dock: board tabs, new board, text tool, background, zoom,
 // Recently deleted and Settings.
 
-let boardSwatches = ["#FFFFFF", "#F7F7F5", "#F1EEE8", "#ECEEF1", "#E8ECE6", "#2B2B29", "#191919", "#0D0D0F"]
+/// The two board colours offered beside the colour picker: light and dark.
+let boardSwatches = ["#FFFFFF", "#191919"]
 let densities: [(value: Double, name: String)] = [(0.5, "Sparse"), (0.7, "Airy"), (1, "Default"), (1.4, "Tight"), (2, "Dense")]
 func densityIndex(_ d: Double) -> Int {
     densities.indices.min { abs(densities[$0].value - d) < abs(densities[$1].value - d) } ?? 2
@@ -214,16 +215,15 @@ struct BackgroundPopover: View {
                     StepSlider(index: densityIndex(p.density), count: densities.count, onChange: { model.save(board: p.id, ["density": densities[$0].value]) },
                                onDoubleClick: { model.save(board: p.id, ["density": 1.0]) })
                 }
-                Text("Color").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).padding(.horizontal, 2).padding(.top, 14).padding(.bottom, 8)
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 8), spacing: 6) {
+                HStack(spacing: 6) {
+                    FillRow(id: "board-bg", color: p.bgColor, autoColor: p.bgColor, allowAuto: false, title: "Canvas color", swatches: boardSwatches, host: frame,
+                            onCommit: { c in if let c { model.save(board: p.id, ["bgColor": c]) } },
+                            onPreview: { c in model.save(board: p.id, ["bgColor": c]) })
                     ForEach(boardSwatches, id: \.self) { c in
-                        Swatch(color: c, on: p.bgColor.uppercased() == c) { model.save(board: p.id, ["bgColor": c]) }
+                        Swatch(color: c, on: p.bgColor.uppercased() == c, ring: false) { model.save(board: p.id, ["bgColor": c]) }
                     }
                 }
-                FillRow(id: "board-bg", color: p.bgColor, autoColor: p.bgColor, allowAuto: false, title: "Canvas color", swatches: boardSwatches, host: frame,
-                        onCommit: { c in if let c { model.save(board: p.id, ["bgColor": c]) } },
-                        onPreview: { c in model.save(board: p.id, ["bgColor": c]) })
-                    .padding(.top, 8)
+                .padding(.top, 14)
             }
             .padding(10)
             .frame(width: 272)

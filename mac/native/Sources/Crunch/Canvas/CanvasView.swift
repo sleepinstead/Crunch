@@ -71,7 +71,7 @@ final class CanvasView: NSView {
         layerContentsRedrawPolicy = .never
         layer?.masksToBounds = true
         backgroundLayer.actions = ["bounds": NSNull(), "position": NSNull()]
-        backgroundLayer.backgroundColor = Colors.cg("#F7F7F5")
+        backgroundLayer.backgroundColor = Colors.cg("#FFFFFF")
         layer?.addSublayer(backgroundLayer)
         layer?.addSublayer(pattern)
         world.anchorPoint = .zero

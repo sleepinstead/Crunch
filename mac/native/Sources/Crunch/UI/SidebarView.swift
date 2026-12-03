@@ -481,7 +481,7 @@ struct DesignTab: View {
                     arrangeBtn("BringToFront", "Bring to front", "]") { model.cmd("restack", ["where": "front"]) }
                     arrangeBtn("SendToBack", "Send to back", "[") { model.cmd("restack", ["where": "back"]) }
                     Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 4)
-                    arrangeBtn("Trash2", "Delete", "⌫") { model.cmd("delete") }
+                    arrangeBtn("Trash2", "Delete", "⌫", danger: true) { model.cmd("delete") }
                 }
             }
         }
@@ -531,8 +531,8 @@ struct DesignTab: View {
     private func label(_ s: String) -> some View { Text(s).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).padding(.bottom, 8) }
     private func grid2<C: View>(@ViewBuilder _ c: () -> C) -> some View { HStack(spacing: 6) { c() }.padding(.bottom, 6) }
 
-    private func arrangeBtn(_ icon: String, _ tip: String, _ key: String, disabled: Bool = false, _ action: @escaping () -> Void) -> some View {
-        IconButton(icon: icon, size: 28, iconSize: 15, tip: tip, tipKey: key, action: action)
+    private func arrangeBtn(_ icon: String, _ tip: String, _ key: String, disabled: Bool = false, danger: Bool = false, _ action: @escaping () -> Void) -> some View {
+        IconButton(icon: icon, size: 28, iconSize: 15, tip: tip, tipKey: key, danger: danger, action: action)
             .disabled(disabled)
             .frame(maxWidth: .infinity)
     }

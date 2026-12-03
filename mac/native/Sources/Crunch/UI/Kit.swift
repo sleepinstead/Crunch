@@ -187,27 +187,29 @@ struct ChipStyle: PrimitiveButtonStyle {
     /// Its name (a tooltip when focused from the keyboard).
     var label: String?
     var tipKey: String?
+    /// Destructive (Delete): red on hover.
+    var danger = false
     func makeBody(configuration: Configuration) -> some View {
         Button(configuration)
-            .buttonStyle(ChipLook(on: on))
+            .buttonStyle(ChipLook(on: on, danger: danger))
             .focusItem(label: label, tipKey: tipKey, radius: Metric.Radius.icon, activate: configuration.trigger)
     }
 }
 
 private struct ChipLook: ButtonStyle {
-    let on: Bool
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, on: on) }
+    let on: Bool, danger: Bool
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, on: on, danger: danger) }
     private struct Face: View {
         let configuration: Configuration
-        let on: Bool
+        let on: Bool, danger: Bool
         @Environment(\.tone) private var t
         @Environment(\.isEnabled) private var enabled
         @State private var hover = false
         var body: some View {
             let lit = (hover && enabled) || on
             configuration.label
-                .foregroundStyle(lit ? t.text : t.text2)
-                .background(RoundedRectangle(cornerRadius: Metric.Radius.icon, style: .circular).fill(lit ? t.surfaceHover : .clear))
+                .foregroundStyle(lit ? (danger ? t.danger : t.text) : t.text2)
+                .background(RoundedRectangle(cornerRadius: Metric.Radius.icon, style: .circular).fill(lit ? (danger ? t.danger.opacity(0.1) : t.surfaceHover) : .clear))
                 .contentShape(Rectangle())
                 .opacity(enabled ? 1 : Disabled.opacity)
                 .onHover { hover = $0 }
@@ -224,13 +226,14 @@ struct IconButton: View {
     var iconSize: CGFloat = 16
     var tip: String?
     var tipKey: String?
+    var danger = false
     let action: () -> Void
 
     var body: some View {
         Button(action: action) {
             Icon(icon, size: iconSize).frame(width: size, height: size)
         }
-        .buttonStyle(ChipStyle(on: on, label: tip, tipKey: tipKey))
+        .buttonStyle(ChipStyle(on: on, label: tip, tipKey: tipKey, danger: danger))
         .tooltip(tip, key: tipKey)
         .accessibilityLabel(tip ?? icon)
         .accessibilityAddTraits(on ? .isSelected : [])

@@ -43,6 +43,8 @@ struct SidebarView: View {
                 // and the dots sit 1 pt inside their 14 pt frames.
                 TrafficLights().padding(.leading, 3)
                 Spacer()
+                // The shortcut, quietly, beside the button it triggers.
+                Kbd(text: "⌘S", plain: true).accessibilityHidden(true)
                 IconButton(icon: "PanelLeftClose", size: Metric.small, iconSize: 16, tip: "Hide sidebar", tipKey: "⌘S") {
                     model.cancelPeek()
                     model.sidebarPeek = false

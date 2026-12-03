@@ -28,7 +28,7 @@ struct DockView: View {
                 IconButton(icon: "Type", on: model.textTool, tip: "Text", tipKey: "T") { model.cmd("textTool", ["on": !model.textTool]) }
                 bgButton(active)
                 zoomButton
-                IconButton(icon: "Archive", on: model.panel == "trash", tip: "Recently deleted") { model.toggle(panel: "trash") }.anchor("open:trash")
+                IconButton(icon: "Trash2", on: model.panel == "trash", tip: "Recently deleted", danger: true) { model.toggle(panel: "trash") }.anchor("open:trash")
                 IconButton(icon: "Settings2", on: model.panel == "settings", tip: "Settings", tipKey: "⌘,") { model.toggle(panel: "settings") }.anchor("open:settings")
             }
             .padding(4)

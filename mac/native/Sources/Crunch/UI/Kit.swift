@@ -208,8 +208,9 @@ private struct ChipLook: ButtonStyle {
         var body: some View {
             let lit = (hover && enabled) || on
             configuration.label
-                .foregroundStyle(lit ? (danger ? t.danger : t.text) : t.text2)
-                .background(RoundedRectangle(cornerRadius: Metric.Radius.icon, style: .circular).fill(lit ? (danger ? t.danger.opacity(0.1) : t.surfaceHover) : .clear))
+                // Red only under the pointer; an open panel's button stays grey.
+                .foregroundStyle(danger && hover && enabled ? t.danger : lit ? t.text : t.text2)
+                .background(RoundedRectangle(cornerRadius: Metric.Radius.icon, style: .circular).fill(danger && hover && enabled ? t.danger.opacity(0.1) : lit ? t.surfaceHover : .clear))
                 .contentShape(Rectangle())
                 .opacity(enabled ? 1 : Disabled.opacity)
                 .onHover { hover = $0 }

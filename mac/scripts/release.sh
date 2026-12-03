@@ -42,9 +42,24 @@ node -e '
   fs.writeFileSync(`${out}/latest.json`, JSON.stringify(manifest, null, 2) + "\n");
   fs.unlinkSync(`${out}/Crunch.app.tar.gz.sig`);
 ' "$out" "$version" "$notes" "$base"
+# versions.json: every published version with its notes, newest first. The app's version list
+# reads it from the latest release (a plain download, unlike GitHub's API, which allows only 60
+# requests an hour per network).
+gh api "repos/$repo/releases?per_page=100" > "$out/releases.json"
+node -e '
+  const fs = require("fs");
+  const [out, version, notes] = process.argv.slice(1);
+  const rel = JSON.parse(fs.readFileSync(`${out}/releases.json`, "utf8"))
+    .filter(r => !r.draft && !r.prerelease && r.assets.some(a => a.name === "latest.json"))
+    .map(r => ({ version: r.tag_name.replace(/^v/, ""), notes: r.body || "", date: r.published_at }));
+  const list = [{ version, notes: fs.readFileSync(notes, "utf8").trim(), date: new Date().toISOString() },
+                ...rel.filter(r => r.version !== version)];
+  fs.writeFileSync(`${out}/versions.json`, JSON.stringify(list, null, 2) + "\n");
+  fs.unlinkSync(`${out}/releases.json`);
+' "$out" "$version" "$notes"
 echo "Staged $out:"; ls -la "$out"
 
 if [ "$publish" = "--publish" ]; then
-  gh release create "v$version" "$out/Crunch-$version.dmg" "$out/Crunch.app.tar.gz" "$out/latest.json" \
+  gh release create "v$version" "$out/Crunch-$version.dmg" "$out/Crunch.app.tar.gz" "$out/latest.json" "$out/versions.json" \
     --repo "$repo" --title "Crunch $version" --notes-file "$notes"
 fi

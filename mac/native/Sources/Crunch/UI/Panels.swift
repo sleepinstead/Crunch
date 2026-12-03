@@ -667,6 +667,28 @@ struct VersionsDialog: View {
 
 /// An update, in two steps as macOS does them: Download (with progress), then it stops at
 /// Install & Restart. Cancel, Escape or closing drops the download at any point before installing.
+/// "Notes", in the version line's grey; darker on hover.
+private struct NotesLink: View {
+    let open: Bool
+    let action: () -> Void
+    @Environment(\.tone) private var t
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 3) {
+                Text("Notes")
+                Icon("ChevronDown", size: 11).rotationEffect(.degrees(open ? 180 : 0))
+            }
+            .font(.jakarta(TypeSize.caption, 500))
+            .foregroundStyle(hover ? t.text2 : t.text3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Plain(radius: Metric.Radius.sm, label: open ? "Hide release notes" : "Release notes"))
+        .onHover { hover = $0 }
+        .accessibilityValue(open ? "Open" : "Closed")
+    }
+}
+
 struct UpdateDialog: View {
     let offer: UpdateOffer
     @EnvironmentObject var model: AppModel
@@ -703,23 +725,17 @@ struct UpdateDialog: View {
         DialogBox {
             VStack(alignment: .leading, spacing: 0) {
                 DialogTitle(text: newer ? "Crunch \(offer.version) is available" : "Install Crunch \(offer.version)?")
-                Text("You have version \(offer.current).\(newer ? "" : " This is an older version; your library stays as it is.")")
-                    .font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2).padding(.top, 4)
+                // The version line, with a quiet link to the notes at its end.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text("You have version \(offer.current).\(newer ? "" : " This is an older version; your library stays as it is.")")
+                        .font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2)
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
+                    if !lines.isEmpty { NotesLink(open: notesOpen) { withAnimation(Ease.standard(0.2, motion: model.motion)) { notesOpen.toggle() } } }
+                }
+                .padding(.top, 4)
                 // The notes open in place, in a box of fixed height that scrolls.
                 if !lines.isEmpty {
-                    Button { withAnimation(Ease.standard(0.2, motion: model.motion)) { notesOpen.toggle() } } label: {
-                        HStack(spacing: 4) {
-                            Text(notesOpen ? "Hide release notes" : "Release notes")
-                            Icon("ChevronDown", size: 12).rotationEffect(.degrees(notesOpen ? 180 : 0))
-                        }
-                        .font(.jakarta(TypeSize.caption, 500))
-                        .foregroundStyle(t.accent)
-                        .frame(height: Metric.compact)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(Plain(radius: Metric.Radius.sm, label: "Release notes"))
-                    .accessibilityValue(notesOpen ? "Open" : "Closed")
-                    .padding(.top, 6)
                     if notesOpen {
                         ScrollView {
                             VStack(alignment: .leading, spacing: 4) {

@@ -129,8 +129,23 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
         let assets: [Asset]
     }
 
-    /// Every installable version, newest first (releases that carry an update manifest).
+    /// Every installable version, newest first. Read from the latest release's versions.json (a
+    /// plain download); GitHub's API is the fallback, as it allows only 60 requests an hour.
     private func versions(_ reply: @escaping (Result<Any?, Failure>) -> Void) {
+        struct Entry: Decodable { let version: String; let notes: String?; let date: String? }
+        get("\(base)/latest/download/versions.json") { r in
+            if case .success(let data) = r, let list = try? JSONDecoder().decode([Entry].self, from: data), !list.isEmpty {
+                let out: [[String: Any]] = list.compactMap { e in
+                    guard Self.parse(e.version) != nil else { return nil }
+                    return ["version": e.version, "notes": e.notes ?? "", "date": e.date ?? NSNull(), "installed": e.version == self.current]
+                }
+                return reply(.success(out))
+            }
+            self.versionsFromAPI(reply)
+        }
+    }
+
+    private func versionsFromAPI(_ reply: @escaping (Result<Any?, Failure>) -> Void) {
         get(listURL) { r in
             switch r {
             case .failure(let e): reply(.failure(e))

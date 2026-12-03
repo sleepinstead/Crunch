@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// The sidebar: the toggle
-// at the bottom left, and a panel with the Layers tree and the Design controls.
+// The sidebar: a header with the window buttons, the Design controls for the selection, and the
+// Layers tree below them.
 
 func layerName(_ it: CanvasItem) -> String {
     if let n = it.name, !n.isEmpty { return n }
@@ -58,19 +58,31 @@ struct SidebarView: View {
         VStack(spacing: 0) {
             header
             Rectangle().fill(t.border).frame(height: 1)
-            HStack(spacing: 2) {
-                SideTab(label: "Layers", icon: "Layers", on: model.sidebarTab == "layers") { model.sidebarTab = "layers" }
-                SideTab(label: "Design", icon: "SlidersHorizontal", on: model.sidebarTab == "design") { model.sidebarTab = "design" }
+            // Design for the selection on top (only while something is selected, never scrolling),
+            // the layers below it in their own scroll view.
+            if !model.selectedItems.isEmpty {
+                DesignTab(host: model.panelFrames["sidebar:panel"] ?? frame)
+                    .padding(.horizontal, 6).padding(.top, 6)
+                Rectangle().fill(t.border).frame(height: 1)
             }
-            .padding(3)
-            .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.surfaceSunk))
-            .insetRing(t.border, radius: Metric.Radius.group)
-            .padding(10)
-            ScrollView {
-                Group {
-                    if model.sidebarTab == "layers" { LayersTab() } else { DesignTab(host: model.panelFrames["sidebar:panel"] ?? frame) }
+            HStack {
+                Text("Layers").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3)
+                Spacer()
+                if !model.items.isEmpty {
+                    Text("\(model.items.count)").font(.jakarta(TypeSize.caption, 500, tabular: true)).foregroundStyle(t.text3)
                 }
-                .padding(.horizontal, 6).padding(.bottom, 64)
+            }
+            .padding(.horizontal, 16).padding(.top, 12).padding(.bottom, 6)
+            ScrollViewReader { proxy in
+                ScrollView {
+                    LayersTab()
+                        .padding(.horizontal, 6).padding(.bottom, 64)
+                }
+                // The selected layer stays in view when the design section opens above it.
+                .onChange(of: model.selection) { sel in
+                    guard let id = model.items.last(where: { sel.contains($0.id) }).map({ it in it.groupId?.isEmpty == false ? "g:" + it.groupId! : it.id }) else { return }
+                    withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
+                }
             }
         }
         // Clip the content to the corners first, then draw the surface, hairline and shadow
@@ -84,26 +96,6 @@ struct SidebarView: View {
         .accessibilityHidden(!model.sidebarOpen)
         // Where it is, for hover peeking (UI/SidebarPeek.swift).
         .anchor("sidebar:panel")
-    }
-
-    private struct SideTab: View {
-        let label: String, icon: String, on: Bool
-        let action: () -> Void
-        @Environment(\.tone) private var t
-        var body: some View {
-            Button(action: action) {
-                HStack(spacing: 6) { Icon(icon, size: 14); Text(label) }
-                    .font(.jakarta(TypeSize.body, on ? 600 : 500))
-                    .foregroundStyle(on ? t.text : t.text2)
-                    .frame(maxWidth: .infinity).frame(height: Metric.small)
-                    .background(Group { if on { RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(t.surface).raisedShadow(t, radius: Metric.Radius.inner) } })
-                    .contentShape(Rectangle())
-            }
-            // A tab list (Base UI Tabs): ← → move between Layers and Design.
-            .buttonStyle(Plain(radius: 7, group: "sidetabs", selectsOnFocus: true, selected: on, label: label))
-            .accessibilityLabel(label)
-            .accessibilityAddTraits(on ? [.isSelected] : [])
-        }
     }
 }
 
@@ -157,6 +149,7 @@ struct LayersTab: View {
             VStack(spacing: 0) {
                 ForEach(rows) { r in
                     row(r)
+                        .id(r.id)
                         .background(GeometryReader { g in Color.clear.preference(key: RowFrames.self, value: [r.id: g.frame(in: .named("layers"))]) })
                 }
             }
@@ -263,7 +256,8 @@ struct LayersTab: View {
 private struct LayerRowView: View {
     let row: LayerRow
     let name: String
-    let selected: Bool, partly: Bool, hidden: Bool, locked: Bool, isChild: Bool, isOpen: Bool, renaming: Bool, dropAbove: Bool, dropBelow: Bool
+    let selected: Bool, partly: Bool, hidden: Bool, locked: Bool, isChild: Bool
+    let isOpen: Bool, renaming: Bool, dropAbove: Bool, dropBelow: Bool
     let press: PressArea
     let onTwisty: () -> Void
     let onRenamed: (String?) -> Void
@@ -276,17 +270,6 @@ private struct LayerRowView: View {
     // themselves; everywhere else the press area underneath handles them.
     var body: some View {
         HStack(spacing: 6) {
-            if case .group = row.kind {
-                Button(action: onTwisty) {
-                    Icon("ChevronRight", size: 13).rotationEffect(.degrees(isOpen ? 90 : 0))
-                        .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.15), value: isOpen)
-                        .foregroundStyle(t.text3).frame(width: 16, height: 16).contentShape(Rectangle())
-                }
-                .buttonStyle(Plain(radius: 4))
-                .accessibilityLabel(isOpen ? "Collapse group" : "Expand group")
-            } else {
-                Color.clear.frame(width: 16, height: 16).allowsHitTesting(false)
-            }
             LayerThumb(row: row).opacity(hidden ? 0.45 : 1).allowsHitTesting(false)
             if renaming {
                 InlineField(text: name, font: Fonts.jakarta(size: 13, weight: 500), minWidth: 40, maxWidth: 200, color: NSColor(t.text), onDone: onRenamed)
@@ -310,11 +293,22 @@ private struct LayerRowView: View {
                     .opacity(hover || locked || hidden ? 1 : 0)
                 act(hidden ? "EyeOff" : "Eye", on: hidden, tip: hidden ? "Show" : "Hide") { model.cmd("toggleFlag", ["ids": row.ids, "flag": "hidden"]) }
                     .opacity(hover || locked || hidden ? 1 : 0)
+                // A group opens and closes from the arrow at the end of its row, so every
+                // thumbnail lines up with the "Layers" heading.
+                if case .group = row.kind {
+                    Button(action: onTwisty) {
+                        Icon("ChevronRight", size: 13).rotationEffect(.degrees(isOpen ? 90 : 0))
+                            .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.15), value: isOpen)
+                            .foregroundStyle(t.text3).frame(width: 22, height: Metric.chip).contentShape(Rectangle())
+                    }
+                    .buttonStyle(Plain(radius: 4))
+                    .accessibilityLabel(isOpen ? "Collapse group" : "Expand group")
+                }
             }
         }
         .font(.jakarta(TypeSize.body, 500))
         .foregroundStyle(selected || hover ? t.text : t.text2)
-        .padding(.leading, isChild ? 22 : 4).padding(.trailing, 6)
+        .padding(.leading, isChild ? 30 : 10).padding(.trailing, 6)
         .frame(height: Metric.control)
         .background(ZStack {
             RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(selected ? t.accentSoft : partly ? t.accentSoft.opacity(0.5) : hover ? t.surfaceHover : .clear)
@@ -399,11 +393,7 @@ struct DesignTab: View {
 
     var body: some View {
         let sel = model.selectedItems
-        if sel.isEmpty {
-            Text("Select a layer to edit it.").foregroundStyle(t.text3).frame(maxWidth: .infinity).padding(.vertical, 32).padding(.horizontal, 16)
-        } else {
-            content(sel)
-        }
+        if !sel.isEmpty { content(sel) }
     }
 
     private func same<T: Equatable>(_ xs: [T]) -> T? { xs.first.flatMap { f in xs.allSatisfy { $0 == f } ? f : nil } }
@@ -433,7 +423,6 @@ struct DesignTab: View {
                 }
             }
             section {
-                label("Layout")
                 grid2 {
                     field("X", tip: "X position", one?.x ?? live.minX, ids: ids) { v, b in { it in var c = it; if one != nil { c.x = v } else { c.x += v - b.minX }; return c } }
                     field("Y", tip: "Y position", one?.y ?? live.minY, ids: ids) { v, b in { it in var c = it; if one != nil { c.y = v } else { c.y += v - b.minY }; return c } }
@@ -443,20 +432,27 @@ struct DesignTab: View {
                     field("H", tip: "Height", one?.h ?? live.height, ids: ids, min: 1) { v, b in one != nil ? resizeOne(h: v) : scaleTo(h: v, b) }
                 }
                 grid2 {
-                    field(icon: "RotateCw", tip: "Rotation", same(sel.map { ($0.degrees * 10).rounded() / 10 }), ids: ids, suffix: "°") { v, _ in { it in var c = it; c.rotation = Geo.normDeg(v); return c } }
+                    field(icon: "RotateCw", tip: "Rotation", same(sel.map { ($0.degrees * 10).rounded() / 10 }), ids: ids, suffix: "°", snap: 15) { v, _ in { it in var c = it; c.rotation = Geo.normDeg(v); return c } }
                     field(icon: "Blend", tip: "Opacity", same(sel.map { (($0.opacity ?? 1) * 100).rounded() }), ids: ids, min: 0, max: 100, suffix: "%") { v, _ in { it in var c = it; c.opacity = v / 100; return c } }
                 }
             }
             if allText {
                 section {
-                    label("Text")
+                    let families = texts.map { $0.fontFamily ?? "" }
                     grid2 {
                         field("Size", tip: "Font size", same(texts.map { (($0.fontSize ?? 24) * 10).rounded() / 10 }), ids: ids, min: 1) { v, _ in { it in var c = it; c.fontSize = max(1, v); return c } }
                         WeightPicker(value: same(texts.map { $0.fontWeight ?? 500 })) { w in
                             model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["fontWeight": w]) })])
                         }
+                        // Instrument Serif and Shadows Into Light have one weight each.
+                        .disabled(!texts.contains { Fonts.hasWeights($0.fontFamily) })
                     }
                     let colors = texts.map { $0.color ?? "" }
+                    // The typeface, then the colour beside it.
+                    HStack(spacing: 6) {
+                    FontPicker(value: same(families).flatMap { $0.isEmpty ? nil : $0 }, mixed: Set(families).count > 1) { f in
+                        model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["fontFamily": f as Any? ?? NSNull()]) })])
+                    }
                     FillRow(id: "text-color", color: same(colors).flatMap { $0.isEmpty ? nil : $0 }, mixed: Set(colors).count > 1,
                             autoColor: model.canvasTone.dark ? "#EDEDEC" : "#191919", host: host,
                             onCommit: { c in model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["color": c as Any? ?? NSNull()]) })]) },
@@ -464,23 +460,26 @@ struct DesignTab: View {
                                 model.cmd("preview", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["color": c]) })])
                                 // A colour drag is one undo step: commit when the mouse is released.
                                 previewEndOnMouseUp()
-                            })
+                            }, compact: true)
+                        .frame(width: 104)
+                    }
                 }
             }
             section {
-                label("Arrange")
-                LazyVGrid(columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)], spacing: 2) {
+                HStack(spacing: 0) {
                     if grouped && units == 1 {
-                        Act(icon: "Ungroup", label: "Ungroup") { model.cmd("ungroup") }.tooltip("Ungroup", key: "⇧⌘G")
+                        arrangeBtn("Ungroup", "Ungroup", "⇧⌘G") { model.cmd("ungroup") }
                     } else {
-                        Act(icon: "Group", label: "Group", disabled: sel.count < 2) { model.cmd("group") }.tooltip("Group", key: "⌘G")
+                        arrangeBtn("Group", "Group", "⌘G", disabled: sel.count < 2) { model.cmd("group") }
                     }
                     let allLocked = sel.allSatisfy(\.isLocked), allHidden = sel.allSatisfy(\.isHidden)
-                    Act(icon: allLocked ? "LockOpen" : "Lock", label: allLocked ? "Unlock" : "Lock") { model.cmd("toggleFlag", ["ids": ids, "flag": "locked"]) }.tooltip("Lock", key: "⇧⌘L")
-                    Act(icon: allHidden ? "Eye" : "EyeOff", label: allHidden ? "Show" : "Hide") { model.cmd("toggleFlag", ["ids": ids, "flag": "hidden"]) }.tooltip("Hide", key: "⇧⌘H")
-                    Act(icon: "BringToFront", label: "To front") { model.cmd("restack", ["where": "front"]) }.tooltip("Bring to front", key: "]")
-                    Act(icon: "SendToBack", label: "To back") { model.cmd("restack", ["where": "back"]) }.tooltip("Send to back", key: "[")
-                    Act(icon: "Trash2", label: "Delete", danger: true) { model.cmd("delete") }.tooltip("Delete", key: "⌫")
+                    arrangeBtn(allLocked ? "LockOpen" : "Lock", allLocked ? "Unlock" : "Lock", "⇧⌘L") { model.cmd("toggleFlag", ["ids": ids, "flag": "locked"]) }
+                    arrangeBtn(allHidden ? "Eye" : "EyeOff", allHidden ? "Show" : "Hide", "⇧⌘H") { model.cmd("toggleFlag", ["ids": ids, "flag": "hidden"]) }
+                    Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 4)
+                    arrangeBtn("BringToFront", "Bring to front", "]") { model.cmd("restack", ["where": "front"]) }
+                    arrangeBtn("SendToBack", "Send to back", "[") { model.cmd("restack", ["where": "back"]) }
+                    Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 4)
+                    arrangeBtn("Trash2", "Delete", "⌫") { model.cmd("delete") }
                 }
             }
         }
@@ -524,11 +523,17 @@ struct DesignTab: View {
         VStack(alignment: .leading, spacing: 0) {
             if !first { Rectangle().fill(t.border).frame(height: 1) }
             VStack(alignment: .leading, spacing: 0) { c() }
-                .padding(.horizontal, 10).padding(.top, first ? 2 : 12).padding(.bottom, 14)
+                .padding(.horizontal, 10).padding(.top, first ? 8 : 12).padding(.bottom, 12)
         }
     }
     private func label(_ s: String) -> some View { Text(s).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).padding(.bottom, 8) }
     private func grid2<C: View>(@ViewBuilder _ c: () -> C) -> some View { HStack(spacing: 6) { c() }.padding(.bottom, 6) }
+
+    private func arrangeBtn(_ icon: String, _ tip: String, _ key: String, disabled: Bool = false, _ action: @escaping () -> Void) -> some View {
+        IconButton(icon: icon, size: 28, iconSize: 15, tip: tip, tipKey: key, action: action)
+            .disabled(disabled)
+            .frame(maxWidth: .infinity)
+    }
 
     private func alignBtn(_ icon: String, _ tip: String, _ key: String, _ disabled: Bool, _ action: @escaping () -> Void) -> some View {
         IconButton(icon: icon, size: 28, iconSize: 15, tip: tip, tipKey: key, action: action)
@@ -539,8 +544,8 @@ struct DesignTab: View {
     /// A number with Figma-style scrubbing on its label. `make` builds the change from the value
     /// and the selection's bounds when the edit began.
     private func field(_ text: String? = nil, icon: String? = nil, tip: String, _ value: Double?, ids: [String], min: Double? = nil, max: Double? = nil, suffix: String? = nil,
-                       make: @escaping (Double, CGRect) -> (CanvasItem) -> CanvasItem) -> some View {
-        NumberField(label: text, icon: icon, tip: tip, value: value, min: min, max: max, suffix: suffix,
+                       snap: Double? = nil, make: @escaping (Double, CGRect) -> (CanvasItem) -> CanvasItem) -> some View {
+        NumberField(label: text, icon: icon, tip: tip, value: value, min: min, max: max, suffix: suffix, snap: snap,
                     onCommit: { v in
                         let b = Geo.boundsOf(model.selectedItems) ?? .zero
                         model.cmd("patch", ["patches": patches(ids, make(v, b))])
@@ -571,27 +576,6 @@ struct DesignTab: View {
         }
         return out
     }
-
-    private struct Act: View {
-        let icon: String, label: String
-        var disabled = false
-        var danger = false
-        let action: () -> Void
-        @Environment(\.tone) private var t
-        @State private var hover = false
-        var body: some View {
-            Button(action: action) {
-                HStack(spacing: 7) { Icon(icon, size: 14); Text(label).lineLimit(1) }
-                    .font(.jakarta(TypeSize.body, 500))
-                    .foregroundStyle(hover && !disabled ? (danger ? t.danger : t.text) : t.text2)
-                    .padding(.horizontal, 8).frame(maxWidth: .infinity, minHeight: Metric.small, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: Metric.Radius.field).fill(hover && !disabled ? t.surfaceHover : .clear))
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(Plain(radius: 7)).disabled(disabled).opacity(disabled ? Disabled.opacity : 1).onHover { hover = $0 }
-            .accessibilityLabel(label)
-        }
-    }
 }
 
 private struct NumberField: View {
@@ -601,6 +585,8 @@ private struct NumberField: View {
     let value: Double?
     let min: Double?, max: Double?
     let suffix: String?
+    /// Shift while scrubbing snaps to multiples of this (rotation: 15°); otherwise Shift moves 10× faster.
+    var snap: Double? = nil
     let onCommit: (Double) -> Void
     let onScrub: (Double) -> Void
     let onScrubEnd: () -> Void
@@ -610,7 +596,10 @@ private struct NumberField: View {
     @State private var scrub: (x: CGFloat, v: Double)?
     @FocusState private var focused: Bool
 
-    private var shown: String { value.map { v in v == v.rounded() ? String(Int(v)) : String(format: "%g", (v * 1).rounded()) } ?? "" }
+    /// The value with its unit right after it ("0°", "100%"), as the field shows it.
+    private var shown: String { value.map { v in String(Int(v.rounded())) + (suffix ?? "") } ?? "" }
+    /// What was typed, without the unit or spaces.
+    private func parse(_ s: String) -> Double? { Double(s.filter { "0123456789.-".contains($0) }) }
     private func clamp(_ v: Double) -> Double { Swift.min(max ?? .infinity, Swift.max(min ?? -.infinity, v)) }
 
     var body: some View {
@@ -628,8 +617,10 @@ private struct NumberField: View {
                 .onChanged { g in
                     guard let value else { return }
                     if scrub == nil { scrub = (g.startLocation.x, value) }
-                    let d = (g.location.x - scrub!.x) * (NSEvent.modifierFlags.contains(.shift) ? 10 : 1)
-                    onScrub(clamp((scrub!.v + d).rounded()))
+                    let shift = NSEvent.modifierFlags.contains(.shift)
+                    var v: Double = scrub!.v + Double(g.location.x - scrub!.x) * (shift && snap == nil ? 10.0 : 1.0)
+                    if shift, let snap { v = (v / snap).rounded() * snap }
+                    onScrub(clamp(v.rounded()))
                 }
                 .onEnded { _ in if scrub != nil { scrub = nil; onScrubEnd() } })
             .tooltip("\(tip) · drag to adjust")
@@ -642,7 +633,7 @@ private struct NumberField: View {
                 .onChange(of: focused) { f in
                     if !f {
                         // Re-confirming the displayed (rounded) value is not an edit.
-                        if let v = Double(text.trimmingCharacters(in: .whitespaces)), text.trimmingCharacters(in: .whitespaces) != shown { onCommit(clamp(v)) } else { text = shown }
+                        if text != shown, let v = parse(text) { onCommit(clamp(v)) } else { text = shown }
                     }
                 }
                 .onExitCommand { text = shown; focused = false }
@@ -651,8 +642,7 @@ private struct NumberField: View {
                     guard let value, dir == .up || dir == .down else { return }
                     onCommit(clamp(value + (dir == .up ? 1 : -1) * (NSEvent.modifierFlags.contains(.shift) ? 10 : 1)))
                 }
-                .padding(.leading, 2).padding(.trailing, suffix == nil ? 8 : 0)
-            if let suffix { Text(suffix).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).padding(.trailing, 9) }
+                .padding(.leading, 2).padding(.trailing, 8)
         }
         .frame(height: Metric.small)
         .frame(maxWidth: .infinity)
@@ -665,12 +655,58 @@ private struct NumberField: View {
     }
 }
 
+/// The typeface of the selected text: a native pop-up menu, each family drawn in its own face with
+/// its category beside it, the current one checked.
+private struct FontPicker: View {
+    let value: String?
+    let mixed: Bool
+    let onPick: (String?) -> Void
+    @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
+    @State private var hover = false
+    @State private var frame: CGRect = .zero
+
+    var body: some View {
+        Button(action: open) {
+            HStack(spacing: 0) {
+                Text(mixed ? "Mixed" : Fonts.shortName(value))
+                    .font(Font(Fonts.text(size: 13, weight: 500, family: mixed ? nil : value)))
+                    .foregroundStyle(t.text).lineLimit(1).truncationMode(.tail)
+                    .padding(.leading, 9)
+                Spacer(minLength: 4)
+                Icon("ChevronDown", size: 12).foregroundStyle(t.text3).padding(.trailing, 8)
+            }
+            .frame(height: Metric.small).frame(maxWidth: .infinity)
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.field).fill(t.surfaceSunk))
+            .insetRing(hover ? t.border : .clear, radius: Metric.Radius.field)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Plain(radius: 7))
+        .onHover { hover = $0 }
+        .tooltip("Font")
+        .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
+        .accessibilityLabel("Font")
+        .accessibilityValue(mixed ? "Mixed" : Fonts.familyName(value))
+    }
+
+    /// The app's own menu, under the button: each family in its face, its category beside it.
+    private func open() {
+        model.menu = ContextMenuState(point: CGPoint(x: frame.minX, y: frame.maxY + 4), world: .zero, kind: "custom",
+                                      custom: Fonts.families.map { f in
+                                          let on = !mixed && f.id == value
+                                          return MenuEntry(label: f.name, icon: on ? "Check" : nil, selected: on,
+                                                           labelFont: Font(Fonts.text(size: 15, weight: 500, family: f.id)), detail: f.category) { onPick(f.id) }
+                                      })
+    }
+}
+
 private struct WeightPicker: View {
     let value: Double?
     let onPick: (Double) -> Void
     static let weights: [(Double, String)] = [(300, "Light"), (400, "Regular"), (500, "Medium"), (600, "Semibold"), (700, "Bold")]
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
+    @Environment(\.isEnabled) private var enabled
     @State private var hover = false
     @State private var frame: CGRect = .zero
 
@@ -681,17 +717,22 @@ private struct WeightPicker: View {
         } label: {
             HStack(spacing: 0) {
                 Text("Weight").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).padding(.leading, 9).padding(.trailing, 2)
-                Text(Self.weights.first { $0.0 == value }?.1 ?? "Mixed").font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text).padding(.leading, 2).lineLimit(1)
-                Spacer(minLength: 0)
-                Icon("ChevronDown", size: 12).foregroundStyle(t.text3).padding(.trailing, 8)
+                // Room for the longest name ("Semibold"), so the button never changes width.
+                ZStack(alignment: .leading) {
+                    Text("Semibold").hidden()
+                    Text(Self.weights.first { $0.0 == value }?.1 ?? "Mixed").foregroundStyle(t.text)
+                }
+                .font(.jakarta(TypeSize.body, 400)).lineLimit(1).padding(.leading, 2)
+                Icon("ChevronDown", size: 12).foregroundStyle(t.text3).padding(.leading, 6).padding(.trailing, 8)
             }
-            .frame(height: Metric.small).frame(maxWidth: .infinity)
+            .frame(height: Metric.small).fixedSize()
             .background(RoundedRectangle(cornerRadius: Metric.Radius.field).fill(t.surfaceSunk))
             .insetRing(hover ? t.border : .clear, radius: Metric.Radius.field)
             .contentShape(Rectangle())
         }
         .buttonStyle(Plain(radius: 7))
-        .onHover { hover = $0 }
+        .opacity(enabled ? 1 : Disabled.opacity)
+        .onHover { hover = enabled && $0 }
         .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
         .accessibilityLabel("Weight")
         .accessibilityValue(Self.weights.first { $0.0 == value }?.1 ?? "Mixed")

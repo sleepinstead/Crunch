@@ -131,7 +131,6 @@ enum TestScript {
         case "popover": model.popover = arg
         case "tour": model.tour = arg == "on"
         case "sidebar": model.sidebarOpen = arg == "on"
-        case "sidetab": model.sidebarTab = arg
         case "pastefile", "dropfile":
             let pb = NSPasteboard(name: .init("crunch-test-\(UUID().uuidString)"))
             pb.clearContents()
@@ -292,7 +291,6 @@ enum TestScript {
             "menu": m.menu?.kind ?? "",
             "popover": m.popover ?? "",
             "sidebar": m.sidebarOpen,
-            "sidetab": m.sidebarTab,
             "toasts": m.toasts.map(\.text),
             "tour": m.tour,
             "keys": m.showKeys,

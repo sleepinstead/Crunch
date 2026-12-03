@@ -21,11 +21,14 @@ struct AppSettings: Equatable {
     var reduceMotion = "system"    // system | on
     var motionSpeed = "snappy"     // snappy | normal | relaxed
     var trashDays = 0              // 0 (never), 30, 90
+    var sidebarEdge = "narrow"     // off | narrow | wide: the hover strip that brings the sidebar out
     var skippedVersion = ""
 
     static let gapPx: [String: Double] = ["tight": 8, "normal": 20, "loose": 44]
     static let sizeScale: [String: Double] = ["small": 0.65, "medium": 1, "large": 1.45]
     static let textSizePx: [String: Double] = ["small": 16, "medium": 24, "large": 40]
+    /// How far in from the window's left edge the pointer brings the sidebar out (0: never).
+    static let sidebarEdgePx: [String: Double] = ["off": 0, "narrow": 8, "wide": 28]
     static let motionScale: [String: Double] = ["snappy": 1, "normal": 1.6, "relaxed": 2.4]
 
     init() {}
@@ -53,6 +56,7 @@ struct AppSettings: Equatable {
         uiTheme = oneOf("uiTheme", ["auto", "light", "dark"], d.uiTheme)
         reduceMotion = oneOf("reduceMotion", ["system", "on"], d.reduceMotion)
         motionSpeed = oneOf("motionSpeed", ["snappy", "normal", "relaxed"], d.motionSpeed)
+        sidebarEdge = oneOf("sidebarEdge", ["off", "narrow", "wide"], d.sidebarEdge)
         trashDays = (raw["trashDays"] as? Int).flatMap { [0, 30, 90].contains($0) ? $0 : nil } ?? d.trashDays
         if let v = raw["skippedVersion"] as? String, v.range(of: "^\\d+\\.\\d+\\.\\d+", options: .regularExpression) != nil { skippedVersion = v }
     }

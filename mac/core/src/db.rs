@@ -219,6 +219,19 @@ fn migrate_v2(db: &Connection) -> rusqlite::Result<()> {
     )
 }
 
+/// Columns added without a schema version: nullable, and ignored by versions that don't know them,
+/// so a library opened here still opens in an older Crunch (Settings › Show Versions installs
+/// those). Runs on every open; a no-op once the columns exist.
+fn ensure_optional_columns(db: &Connection) -> rusqlite::Result<()> {
+    // Text layers choose a typeface (null: the default sans).
+    for t in ["items", "trash"] {
+        if !cols(db, t)?.iter().any(|c| c == "font_family") {
+            db.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN font_family TEXT"))?;
+        }
+    }
+    Ok(())
+}
+
 type Migration = (i64, &'static str, fn(&Connection) -> rusqlite::Result<()>);
 
 /// Numbered migrations. Each runs once, inside a transaction, after a backup of the database.
@@ -339,6 +352,7 @@ pub fn open_store(data_dir: &Path) -> Result<Store, String> {
         conn.pragma_update(None, "foreign_keys", "ON").map_err(|e| e.to_string())?;
         result.map_err(|e| format!("Couldn’t upgrade the library ({name}): {e}"))?;
     }
+    ensure_optional_columns(&conn).map_err(|e| format!("Couldn’t upgrade the library: {e}"))?;
     Ok(Store { conn: Mutex::new(conn), paths })
 }
 
@@ -435,12 +449,12 @@ pub mod tests {
         assert_eq!(version(&s), SCHEMA_VERSION);
         let c = s.conn();
         let items = cols(&c, "items").unwrap();
-        for col in ["kind", "text", "font_size", "color", "rotation", "group_id", "name", "locked", "hidden", "opacity", "font_weight"] {
+        for col in ["kind", "text", "font_size", "color", "rotation", "group_id", "name", "locked", "hidden", "opacity", "font_weight", "font_family"] {
             assert!(items.iter().any(|x| x == col), "items.{col}");
         }
         assert!(!items.iter().any(|x| x == "free_ratio"));
         let trash = cols(&c, "trash").unwrap();
-        for col in ["kind", "text", "group_name", "opacity"] {
+        for col in ["kind", "text", "group_name", "opacity", "font_family"] {
             assert!(trash.iter().any(|x| x == col), "trash.{col}");
         }
         assert!(cols(&c, "projects").unwrap().iter().any(|x| x == "density"));
@@ -498,7 +512,7 @@ pub mod tests {
             c.pragma_update(None, "user_version", 1).unwrap();
         }
         let s = open_store(&dir).unwrap();
-        assert_eq!(version(&s), 2);
+        assert_eq!(version(&s), SCHEMA_VERSION);
         let backups: Vec<String> =
             fs::read_dir(dir.join("backups")).unwrap().map(|e| e.unwrap().file_name().into_string().unwrap()).collect();
         assert_eq!(backups.len(), 1);

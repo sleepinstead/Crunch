@@ -17,7 +17,10 @@ extension AppModel {
         let panel = panelFrames["sidebar:panel"] ?? .zero
         // The left edge below the traffic lights, or the corner where they sit (they show with
         // the sidebar, so reaching for them brings it out).
-        let edge = (p.x <= Self.peekEdge && p.y >= Self.peekTop) || (p.x <= Self.lightsCorner.width && p.y <= Self.lightsCorner.height)
+        // The strip's width is a setting (Settings › Interface › Sidebar on hover); Off turns hover
+        // peeking off, corner included.
+        let strip = CGFloat(AppSettings.sidebarEdgePx[settings.sidebarEdge] ?? Double(Self.peekEdge))
+        let edge = strip > 0 && ((p.x <= strip && p.y >= Self.peekTop) || (p.x <= Self.lightsCorner.width && p.y <= Self.lightsCorner.height))
         if sidebarOpen {
             guard sidebarPeek else { return }
             // Peeking: stay while the pointer is on the panel or the edge.

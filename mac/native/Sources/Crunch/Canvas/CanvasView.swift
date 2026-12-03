@@ -166,6 +166,9 @@ final class CanvasView: NSView {
         store.onToast = { [weak self] text, error in self?.toast(text, error: error) }
         store.load { [weak self] in
             guard let self, self.store === store else { return }
+            // Text boxes fit their text in the font as drawn now (a font that changed between
+            // versions, or text saved before its font was measured).
+            self.remeasureText(store.sorted.filter(\.isText).map(\.id))
             // A new board: put the content (or the world origin) in the middle of the screen.
             if self.view.x == 0, self.view.y == 0, self.view.zoom == 1 {
                 let w = Double(self.bounds.width), h = Double(self.bounds.height)

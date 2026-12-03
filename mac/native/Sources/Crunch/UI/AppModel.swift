@@ -46,9 +46,6 @@ final class AppModel: ObservableObject {
     @Published var settings = AppSettings()
     @Published var panel: String?  // settings | trash
     @Published var sidebarOpen = false
-    @Published var sidebarTab: String = UserDefaults.standard.string(forKey: "crunch.sidebar.tab") ?? "layers" {
-        didSet { UserDefaults.standard.set(sidebarTab, forKey: "crunch.sidebar.tab") }
-    }
     @Published var renameId: String?
     @Published var toasts: [Toast] = []
     @Published var confirmDelete: Project? { didSet { if confirmDelete != nil { modalOpened() } } }

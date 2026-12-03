@@ -48,6 +48,8 @@ struct CanvasItem: Codable, Equatable {
     var fontSize: Double?
     var color: String?
     var fontWeight: Double?
+    /// nil: the default sans. Otherwise one of `Fonts.families` (serif, mono, display, hand).
+    var fontFamily: String? = nil
     var groupId: String?
     var name: String?
     var locked: Bool?

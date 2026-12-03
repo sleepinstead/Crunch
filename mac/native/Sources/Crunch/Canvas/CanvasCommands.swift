@@ -42,7 +42,15 @@ extension CanvasView {
         case "patch", "preview":
             guard let store, let patches = args["patches"] as? [String: [String: Any]] else { return }
             let targets = Array(patches.keys)
-            let fn: (CanvasItem) -> CanvasItem = { Self.merge($0, patches[$0.id] ?? [:]) }
+            // A text layer whose font changes takes the size its text now needs.
+            let fn: (CanvasItem) -> CanvasItem = { old in
+                var it = Self.merge(old, patches[old.id] ?? [:])
+                if it.isText, it.fontFamily != old.fontFamily || it.fontWeight != old.fontWeight || it.fontSize != old.fontSize {
+                    let s = Fonts.measure(it.text ?? "", size: it.fontSize ?? 24, weight: it.fontWeight ?? 500, family: it.fontFamily)
+                    it.w = s.width; it.h = s.height
+                }
+                return it
+            }
             if op == "patch" { store.patch(targets, fn) } else { store.preview(targets, fn) }
         case "previewEnd": store?.endPreview()
         case "renameGroup": if let id = args["id"] as? String { store?.saveGroup(id, args["name"] as? String ?? "") }

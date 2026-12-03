@@ -125,6 +125,7 @@ test('deleted text goes to Recently deleted and restores with its layer properti
     opacity: 0.5,
     groupId: 'grp1',
     fontWeight: 600,
+    fontFamily: 'serif',
   });
   assert.equal((await s.call('PUT', '/api/items', [t])).status, 200);
   await s.call('DELETE', '/api/items', { ids: ['txt1'] });
@@ -147,6 +148,14 @@ test('deleted text goes to Recently deleted and restores with its layer properti
   assert.equal(back.opacity, 0.5);
   assert.equal(back.groupId, 'grp1');
   assert.equal(back.fontWeight, 600);
+  assert.equal(back.fontFamily, 'serif');
+});
+
+test('a text layer keeps only a known font family', async () => {
+  await s.call('PUT', '/api/items', [text('fam1', { fontFamily: 'mono' }), text('fam2', { fontFamily: 'comic' })]);
+  const items = (await s.call('GET', `/api/projects/${project}/items`)).data;
+  assert.equal(items.find((i: { id: string }) => i.id === 'fam1').fontFamily, 'mono');
+  assert.equal(items.find((i: { id: string }) => i.id === 'fam2').fontFamily, null);
 });
 
 test('deleting a board keeps its text and images in Recently deleted', async () => {

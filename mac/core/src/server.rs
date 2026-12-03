@@ -185,6 +185,7 @@ fn item_json(i: &Map<String, Value>, paths: &Paths) -> Value {
         "hidden": truthy(i.get("hidden")),
         "opacity": if i["opacity"].is_null() { json!(1) } else { i["opacity"].clone() },
         "fontWeight": i["font_weight"],
+        "fontFamily": i["font_family"],
         "x": i["x"],
         "y": i["y"],
         "w": i["w"],
@@ -499,9 +500,14 @@ async fn reorder_projects(State(st): State<AppState>, headers: HeaderMap, body: 
     .await
 }
 
-const TRASH_ITEM: &str = "INSERT OR REPLACE INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight,
+/// A text layer's typeface: one of the families the app offers; anything else is the default sans.
+pub fn font_family(v: Option<&Value>) -> Option<String> {
+    v.and_then(Value::as_str).filter(|f| ["serif", "mono", "display", "hand"].contains(f)).map(String::from)
+}
+
+const TRASH_ITEM: &str = "INSERT OR REPLACE INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family,
      group_id, group_name, name, locked, hidden, opacity, x, y, w, h, z, rotation, deleted_at)
-   SELECT i.id, i.project_id, p.name, i.kind, i.asset_id, i.text, i.font_size, i.color, i.font_weight,
+   SELECT i.id, i.project_id, p.name, i.kind, i.asset_id, i.text, i.font_size, i.color, i.font_weight, i.font_family,
      i.group_id, g.name, i.name, i.locked, i.hidden, i.opacity, i.x, i.y, i.w, i.h, i.z, i.rotation, ?
    FROM items i JOIN projects p ON p.id = i.project_id LEFT JOIN groups g ON g.id = i.group_id
    WHERE i.id = ?";
@@ -603,9 +609,9 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                 let f = |k: &str, d: f64| t.get(k).and_then(Value::as_f64).unwrap_or(d);
                 let sv = |k: &str| as_str(t.get(k)).map(String::from);
                 c.execute(
-                    "INSERT OR REPLACE INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, group_id, name,
+                    "INSERT OR REPLACE INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, group_id, name,
                        locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     params![
                         tid,
                         project_id,
@@ -615,6 +621,7 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                         t.get("font_size").and_then(Value::as_f64),
                         sv("color"),
                         t.get("font_weight").and_then(Value::as_i64),
+                        font_family(t.get("font_family")),
                         group_id,
                         sv("name"),
                         i64::from(truthy(t.get("locked"))),
@@ -732,6 +739,7 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                 };
                 let name = as_str(it.get("name")).map(js_trim).filter(|n| !n.is_empty()).map(|n| js_slice(n, 200));
                 let opacity = finite(it.get("opacity")).map(|o| o.clamp(0.0, 1.0)).unwrap_or(1.0);
+                let family = if is_text { font_family(it.get("fontFamily")) } else { None };
                 let weight = if is_text {
                     finite(it.get("fontWeight")).filter(|w| [300.0, 400.0, 500.0, 600.0, 700.0].contains(w)).map(|w| w as i64)
                 } else {
@@ -739,12 +747,12 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                 };
                 c.prepare_cached(
                     "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, x, y, w, h, z, rotation,
-                       group_id, name, locked, hidden, opacity, font_weight, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       group_id, name, locked, hidden, opacity, font_weight, font_family, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON CONFLICT(id) DO UPDATE SET x = excluded.x, y = excluded.y, w = excluded.w, h = excluded.h,
                        z = excluded.z, rotation = excluded.rotation, text = excluded.text, font_size = excluded.font_size,
                        color = excluded.color, group_id = excluded.group_id, name = excluded.name, locked = excluded.locked,
-                       hidden = excluded.hidden, opacity = excluded.opacity, font_weight = excluded.font_weight,
+                       hidden = excluded.hidden, opacity = excluded.opacity, font_weight = excluded.font_weight, font_family = excluded.font_family,
                        updated_at = excluded.updated_at",
                 )?
                 .execute(params![
@@ -767,6 +775,7 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                     i64::from(truthy(it.get("hidden"))),
                     opacity,
                     weight,
+                    family,
                     now,
                     now
                 ])?;

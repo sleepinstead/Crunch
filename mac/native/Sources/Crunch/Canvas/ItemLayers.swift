@@ -163,30 +163,46 @@ final class ImageItemLayer: ItemLayer {
     }
 }
 
-/// A text note, drawn with the app's font at the resolution it is shown.
+/// A text note, drawn in its font at the resolution it is shown. The layer is the note's box (what
+/// selection and snapping use); the glyphs are drawn on a larger layer inside it, so descenders,
+/// accents and italic overhangs aren't cut off at the box's edge.
 final class TextItemLayer: ItemLayer {
     private var dark = false
     private var drawnScale: CGFloat = 0
+    private let ink = InkLayer()
+
+    private final class InkLayer: StillLayer {
+        weak var owner: TextItemLayer?
+        override func draw(in ctx: CGContext) { owner?.drawText(in: ctx) }
+    }
 
     override init(item: CanvasItem) {
         super.init(item: item)
-        needsDisplayOnBoundsChange = true
         isOpaque = false
+        ink.owner = self
+        ink.isOpaque = false
+        ink.needsDisplayOnBoundsChange = true
+        addSublayer(ink)
         update(item)
     }
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
 
+    /// The room around the box the glyphs may use.
+    private var pad: Double { (item.fontSize ?? 24) * 0.6 }
+
     override func update(_ new: CanvasItem) {
-        let changed = new.text != item.text || new.fontSize != item.fontSize || new.fontWeight != item.fontWeight || new.color != item.color
+        let changed = new.text != item.text || new.fontSize != item.fontSize || new.fontWeight != item.fontWeight || new.fontFamily != item.fontFamily || new.color != item.color
         super.update(new)
-        if changed { setNeedsDisplay() }
+        let p = pad
+        ink.frame = CGRect(x: -p, y: -p, width: new.w + 2 * p, height: new.h + 2 * p)
+        if changed { ink.setNeedsDisplay() }
     }
 
     override func appearance(radius: Double, shadow: Bool, dark: Bool) {
         if dark != self.dark {
             self.dark = dark
-            setNeedsDisplay()
+            ink.setNeedsDisplay()
         }
     }
 
@@ -194,20 +210,20 @@ final class TextItemLayer: ItemLayer {
         // Redraw sharp for the current zoom (in steps, so a pinch doesn't redraw every frame),
         // never bigger than 4096 px on a side.
         let ideal = screenScale * max(1, pow(2, ceil(log2(max(zoom, 0.01)))))
-        let cap = 4096 / max(1, max(item.w, item.h))
+        let cap = 4096 / max(1, max(item.w, item.h) + 2 * pad)
         let scale = CGFloat(min(ideal, max(screenScale, cap)))
         if scale != drawnScale, settled || scale > drawnScale {
             drawnScale = scale
-            contentsScale = scale
-            setNeedsDisplay()
+            ink.contentsScale = scale
+            ink.setNeedsDisplay()
         }
     }
 
-    override func draw(in ctx: CGContext) {
+    fileprivate func drawText(in ctx: CGContext) {
         let size = item.fontSize ?? 24
         let weight = item.fontWeight ?? 500
         let color: CGColor = item.color.map { Colors.cg($0) } ?? (dark ? Colors.cg("#EDEDEC") : Colors.cg("#191919"))
-        let font = Fonts.jakarta(size: size, weight: weight)
+        let font = Fonts.text(size: size, weight: weight, family: item.fontFamily)
         let attrs: [NSAttributedString.Key: Any] = [
             .font: font,
             .foregroundColor: color,
@@ -216,25 +232,25 @@ final class TextItemLayer: ItemLayer {
         let lineHeight = 1.25 * size
         let ascent = CTFontGetAscent(font), descent = CTFontGetDescent(font)
         let halfLeading = (lineHeight - (ascent + descent)) / 2
+        let p = pad, h = ink.bounds.height
         ctx.saveGState()
-        // The layer's drawing space has y up (CoreText's own); lines are placed from the top.
-        if contentsAreFlipped() {
-            ctx.translateBy(x: 0, y: bounds.height)
+        // The layer's drawing space has y up (CoreText's own); lines are placed from the box's top.
+        if ink.contentsAreFlipped() {
+            ctx.translateBy(x: 0, y: h)
             ctx.scaleBy(x: 1, y: -1)
         }
         ctx.textMatrix = .identity
         let lines = (item.text ?? "").components(separatedBy: "\n")
         for (i, text) in lines.enumerated() {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
-            let baselineFromTop = Double(i) * lineHeight + halfLeading + ascent
-            ctx.textPosition = CGPoint(x: 0, y: bounds.height - baselineFromTop)
+            let baselineFromTop = p + Double(i) * lineHeight + halfLeading + ascent
+            ctx.textPosition = CGPoint(x: p, y: h - baselineFromTop)
             CTLineDraw(line, ctx)
         }
         ctx.restoreGState()
     }
 }
 
-/// Plus Jakarta Sans, the app's font, read from the bundled web font files.
 enum Fonts {
     private static let descriptors: [CTFontDescriptor] = {
         let dir = Bundle.main.resourceURL?.appendingPathComponent("fonts", isDirectory: true)
@@ -244,8 +260,67 @@ enum Fonts {
             return (CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor])?.first
         }
     }()
+    private static func bundled(_ file: String) -> CTFontDescriptor? {
+        guard let url = Bundle.main.resourceURL?.appendingPathComponent("fonts/\(file)"),
+              let data = try? Data(contentsOf: url) else { return nil }
+        return (CTFontManagerCreateFontDescriptorsFromData(data as CFData) as? [CTFontDescriptor])?.first
+    }
+    private static let instrumentSerif = bundled("instrument-serif-regular.ttf")
+    private static let shadowsIntoLight = bundled("shadows-into-light.ttf")
     private static var cache: [String: CTFont] = [:]
     private static let wght = 0x7767_6874  // 'wght'
+
+    /// The typefaces a text layer can use: one from each category. Plus Jakarta Sans, Instrument
+    /// Serif and Shadows Into Light are bundled; SF Mono and Didot ship with macOS.
+    static let families: [(id: String?, name: String, category: String)] = [
+        (nil, "Plus Jakarta Sans", "Sans serif"),
+        ("serif", "Instrument Serif", "Serif"),
+        ("mono", "SF Mono", "Monospace"),
+        ("display", "Didot", "Display"),
+        ("hand", "Shadows Into Light", "Handwriting"),
+    ]
+    static func familyName(_ id: String?) -> String { families.first { $0.id == id }?.name ?? families[0].name }
+    /// The name in tight spaces (the sidebar's font button).
+    static func shortName(_ id: String?) -> String { id == nil ? "Jakarta Sans" : familyName(id) }
+
+    /// A text layer's font: its family at the size and weight (families without that weight use
+    /// their nearest one).
+    static func text(size: Double, weight: Double, family: String?) -> CTFont {
+        guard let family else { return jakarta(size: size, weight: weight) }
+        let key = "\(family)/\(size)/\(weight)"
+        if let f = cache[key] { return f }
+        let w = NSFont.Weight(nsWeight(weight))
+        var font: NSFont?
+        switch family {
+        case "serif":
+            // Bundled (one weight; SIL Open Font License: fonts/OFL-instrument-serif.txt).
+            font = instrumentSerif.map { CTFontCreateWithFontDescriptor($0, size, nil) as NSFont }
+        case "mono":
+            font = NSFont.monospacedSystemFont(ofSize: size, weight: w)
+        case "display":
+            font = NSFont(name: weight >= 600 ? "Didot-Bold" : "Didot", size: size)
+        case "hand":
+            // Bundled (one weight; SIL Open Font License: fonts/OFL-shadows-into-light.txt).
+            font = shadowsIntoLight.map { CTFontCreateWithFontDescriptor($0, size, nil) as NSFont }
+        default: break
+        }
+        let out = (font as CTFont?) ?? jakarta(size: size, weight: weight)
+        remember(key, out)
+        return out
+    }
+    /// Fonts are cached per size, and the text editor asks for one at every zoom level: keep the
+    /// cache from growing without end.
+    private static func remember(_ key: String, _ font: CTFont) {
+        if cache.count > 256 { cache.removeAll(keepingCapacity: true) }
+        cache[key] = font
+    }
+    /// Families that come in one weight: the weight control doesn't apply to them.
+    static func hasWeights(_ id: String?) -> Bool { !["serif", "hand"].contains(id ?? "") }
+
+    private static func nsWeight(_ w: Double) -> CGFloat {
+        switch w { case ..<350: return NSFont.Weight.light.rawValue; case ..<450: return NSFont.Weight.regular.rawValue
+        case ..<550: return NSFont.Weight.medium.rawValue; case ..<650: return NSFont.Weight.semibold.rawValue; default: return NSFont.Weight.bold.rawValue }
+    }
 
     static func jakarta(size: Double, weight: Double, tabular: Bool = false) -> CTFont {
         let key = "\(size)/\(weight)/\(tabular)"
@@ -260,7 +335,7 @@ enum Fonts {
         } else {
             font = NSFont.systemFont(ofSize: size, weight: weight >= 600 ? .semibold : .medium) as CTFont
         }
-        cache[key] = font
+        remember(key, font)
         return font
     }
 }

@@ -150,6 +150,12 @@ extension CanvasView {
     static let titleStrip: CGFloat = 28
 
     override func mouseDragged(with e: NSEvent) { continueGesture(at: convert(e.locationInWindow, from: nil), mods: e.modifierFlags) }
+    /// Shift pressed or released mid-gesture applies at once (rotation snaps to 15° without
+    /// waiting for the pointer to move), as in Figma.
+    func modifiersChanged(_ mods: NSEvent.ModifierFlags) {
+        guard gesture != nil, let w = window else { return }
+        continueGesture(at: convert(w.mouseLocationOutsideOfEventStream, from: nil), mods: mods)
+    }
     override func mouseUp(with e: NSEvent) {
         let p = convert(e.locationInWindow, from: nil)
         endGesture()

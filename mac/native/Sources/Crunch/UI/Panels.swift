@@ -124,6 +124,9 @@ struct SettingsPanel: View {
                         SetRow(title: "Reduce motion") { seg([("system", "System"), ("on", "Always")], s.reduceMotion) { v in model.change(["reduceMotion": v]) { $0.reduceMotion = v } } }
                         SetRow(title: "Show logo") { Switch(on: s.showName) { v in model.change(["showName": v]) { $0.showName = v } } }
                         SetRow(title: "Fade dock while dragging") { Switch(on: s.fadeDock) { v in model.change(["fadeDock": v]) { $0.fadeDock = v } } }
+                        SetRow(title: "Sidebar on hover", text: "From the left edge.") {
+                            seg([("off", "Off"), ("narrow", "Edge"), ("wide", "Wide")], s.sidebarEdge) { v in model.change(["sidebarEdge": v]) { $0.sidebarEdge = v } }
+                        }
                     }
                     UpdatesSection()
                     SectionLabel(text: "Help")

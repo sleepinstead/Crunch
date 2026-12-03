@@ -49,8 +49,8 @@ final class TextEditor: NSTextView {
 extension Fonts {
     /// The size a note's text takes up at zoom 1 (inline-block, white-space: pre,
     /// line-height 1.25, letter-spacing -0.01em, min-width 0.5em).
-    static func measure(_ text: String, size: Double, weight: Double) -> CGSize {
-        let font = jakarta(size: size, weight: weight)
+    static func measure(_ text: String, size: Double, weight: Double, family: String? = nil) -> CGSize {
+        let font = Fonts.text(size: size, weight: weight, family: family)
         let lines = text.components(separatedBy: "\n")
         var width = 0.0
         for l in lines {
@@ -102,7 +102,7 @@ extension CanvasView: NSTextViewDelegate {
     private func styleEditor() {
         guard let ed = editor, let it = store?.items[ed.itemId] else { return }
         let size = (it.fontSize ?? 24) * view.zoom
-        let font = Fonts.jakarta(size: size, weight: it.fontWeight ?? 500) as NSFont
+        let font = Fonts.text(size: size, weight: it.fontWeight ?? 500, family: it.fontFamily) as NSFont
         let color = NSColor(cgColor: it.color.map { Colors.cg($0) } ?? Colors.cg(dark ? "#EDEDEC" : "#191919")) ?? .labelColor
         let para = NSMutableParagraphStyle()
         para.minimumLineHeight = size * 1.25
@@ -121,7 +121,7 @@ extension CanvasView: NSTextViewDelegate {
     func positionEditor() {
         guard let ed = editor, let it = store?.items[ed.itemId] else { return }
         if editorZoom != view.zoom { editorZoom = view.zoom; styleEditor() }
-        let size = Fonts.measure(ed.string, size: it.fontSize ?? 24, weight: it.fontWeight ?? 500)
+        let size = Fonts.measure(ed.string, size: it.fontSize ?? 24, weight: it.fontWeight ?? 500, family: it.fontFamily)
         let w = size.width * view.zoom + 2, h = size.height * view.zoom
         let c = toScreen(CGPoint(x: it.x + it.w / 2, y: it.y + it.h / 2))
         ed.frameCenterRotation = 0
@@ -134,7 +134,7 @@ extension CanvasView: NSTextViewDelegate {
     /// Text boxes grow with their content; the stored size follows (saved with the text).
     func textDidChange(_ notification: Notification) {
         guard let ed = editor, let store, var it = store.items[ed.itemId] else { return }
-        let size = Fonts.measure(ed.string, size: it.fontSize ?? 24, weight: it.fontWeight ?? 500)
+        let size = Fonts.measure(ed.string, size: it.fontSize ?? 24, weight: it.fontWeight ?? 500, family: it.fontFamily)
         it.w = size.width
         it.h = size.height
         it.text = ed.string
@@ -171,7 +171,7 @@ extension CanvasView: NSTextViewDelegate {
             if before.w != it.w || before.h != it.h { store.show([id: before]) }
             return
         }
-        let size = Fonts.measure(text, size: it.fontSize ?? 24, weight: it.fontWeight ?? 500)
+        let size = Fonts.measure(text, size: it.fontSize ?? 24, weight: it.fontWeight ?? 500, family: it.fontFamily)
         it.text = text
         it.w = size.width
         it.h = size.height
@@ -184,7 +184,7 @@ extension CanvasView: NSTextViewDelegate {
         var change: Change = [:]
         for id in ids {
             guard var it = store.items[id], it.isText else { continue }
-            let size = Fonts.measure(it.text ?? "", size: it.fontSize ?? 24, weight: it.fontWeight ?? 500)
+            let size = Fonts.measure(it.text ?? "", size: it.fontSize ?? 24, weight: it.fontWeight ?? 500, family: it.fontFamily)
             if abs(size.width - it.w) > 0.5 || abs(size.height - it.h) > 0.5 {
                 it.w = size.width
                 it.h = size.height

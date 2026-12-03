@@ -405,6 +405,9 @@ struct MenuEntry: Identifiable {
     var separator = false
     /// The current choice (a select's value): highlighted when the menu opens.
     var selected = false
+    /// The label's own font (a font picker shows each family in its face) and a note after it.
+    var labelFont: Font? = nil
+    var detail: String? = nil
     var action: () -> Void = {}
     static var sep: MenuEntry { MenuEntry(separator: true) }
 }
@@ -465,8 +468,9 @@ struct MenuList: View {
                     Group { if let i = entry.icon { Icon(i, size: 15) } else { Color.clear } }
                         .frame(width: 16, height: 16)
                         .foregroundStyle(entry.danger ? t.danger : t.text2)
-                    Text(entry.label).lineLimit(1).truncationMode(.tail).frame(maxWidth: 260, alignment: .leading)
+                    Text(entry.label).font(entry.labelFont ?? .jakarta(TypeSize.body, 500)).lineLimit(1).truncationMode(.tail).frame(maxWidth: 260, alignment: .leading)
                     Spacer(minLength: 8)
+                    if let d = entry.detail { Text(d).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3) }
                     if let s = entry.shortcut { Kbd(text: s, plain: true) }
                 }
                 .font(.jakarta(TypeSize.body, 500))

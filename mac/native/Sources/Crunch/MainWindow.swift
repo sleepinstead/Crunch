@@ -13,6 +13,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     private var keyMonitor: Any?
     private var clickMonitor: Any?
     private var moveMonitor: Any?
+    private var flagsMonitor: Any?
 
     init(updater: Updater) {
         window = CrunchWindow(
@@ -67,6 +68,10 @@ final class MainWindow: NSObject, NSWindowDelegate {
             if v.bounds.contains(p) { self.model.pointerMoved(to: root) } else { self.model.pointerLeftWindow() }
             return e
         }
+        flagsMonitor = NSEvent.addLocalMonitorForEvents(matching: .flagsChanged) { [weak self] e in
+            if let self, e.window === self.window { self.canvas.modifiersChanged(e.modifierFlags) }
+            return e
+        }
         clickMonitor = NSEvent.addLocalMonitorForEvents(matching: [.leftMouseDown, .rightMouseDown]) { [weak self] e in
             guard let self, e.window === self.window, let v = self.window.contentView else { return e }
             let p = v.convert(e.locationInWindow, from: nil)
@@ -105,6 +110,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         if let moveMonitor { NSEvent.removeMonitor(moveMonitor) }
+        if let flagsMonitor { NSEvent.removeMonitor(flagsMonitor) }
         keyMonitor = nil
         clickMonitor = nil
     }

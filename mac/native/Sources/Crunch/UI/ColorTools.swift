@@ -231,6 +231,8 @@ struct FillRow: View {
     let host: CGRect
     let onCommit: (String?) -> Void
     let onPreview: (String) -> Void
+    /// A narrow row: no trailing Auto (the empty field already reads "Auto", and the popup has it).
+    var compact = false
 
     /// Text colours have no quick swatches: the picker alone.
     static let textColors: [String] = []
@@ -285,7 +287,7 @@ struct FillRow: View {
                 .focusItem(ring: false, onFocus: { focused = true }, focusedNow: focused)
                 .accessibilityLabel("\(title) hex")
 
-            if allowAuto {
+            if allowAuto && !compact {
                 if color != nil {
                     AutoButton { onCommit(nil) }.tooltip("Follow the canvas color (Auto)")
                 } else if !mixed {

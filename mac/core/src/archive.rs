@@ -344,9 +344,9 @@ pub fn import_manifest(
                 continue;
             }
             conn.execute(
-                "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, group_id, name,
+                "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, group_id, name,
                    locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     uuid(),
                     project_id,
@@ -356,6 +356,7 @@ pub fn import_manifest(
                     is_text.then(|| fin(&i["font_size"], 32.0, 1.0, 1000.0)),
                     if is_text { hex(&i["color"]) } else { None },
                     if is_text { weight(&i["font_weight"]) } else { None },
+                    if is_text { crate::server::font_family(i.get("font_family")) } else { None },
                     group_map.get(&s(&i["group_id"], 64, "")),
                     non_empty(s(&i["name"], 200, "")),
                     truthy(i, "locked"),
@@ -382,9 +383,9 @@ pub fn import_manifest(
             }
             let old_project = s(&t["project_id"], 64, "");
             conn.execute(
-                "INSERT INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight,
+                "INSERT INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family,
                    group_id, group_name, name, locked, hidden, opacity, x, y, w, h, z, rotation, deleted_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     uuid(),
                     project_map.get(&old_project).cloned().unwrap_or(old_project),
@@ -395,6 +396,7 @@ pub fn import_manifest(
                     is_text.then(|| fin(&t["font_size"], 32.0, 1.0, 1000.0)),
                     if is_text { hex(&t["color"]) } else { None },
                     if is_text { weight(&t["font_weight"]) } else { None },
+                    if is_text { crate::server::font_family(t.get("font_family")) } else { None },
                     Option::<String>::None,
                     Some(s(&t["group_name"], 200, "")).filter(|g| !g.is_empty()),
                     non_empty(s(&t["name"], 200, "")),

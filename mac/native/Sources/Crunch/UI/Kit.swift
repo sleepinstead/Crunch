@@ -28,16 +28,18 @@ struct KeyButtonStyle: PrimitiveButtonStyle {
 
 private struct KeyFace: ButtonStyle {
     let look: KeyLook, depth: CGFloat, height: CGFloat, padX: CGFloat, radius: CGFloat
+    var fontSize: CGFloat = TypeSize.body
     @Environment(\.tone) private var tone
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        KeyBody(configuration: configuration, look: look, depth: depth, height: height, padX: padX, radius: radius, tone: tone, enabled: enabled)
+        KeyBody(configuration: configuration, look: look, depth: depth, height: height, padX: padX, radius: radius, fontSize: fontSize, tone: tone, enabled: enabled)
     }
 
     private struct KeyBody: View {
         let configuration: Configuration
         let look: KeyLook, depth: CGFloat, height: CGFloat, padX: CGFloat, radius: CGFloat
+        let fontSize: CGFloat
         let tone: Tone
         let enabled: Bool
         @State private var hover = false
@@ -57,20 +59,33 @@ private struct KeyFace: ButtonStyle {
             let edgeH: CGFloat = sunk ? 0 : depth + (raised ? 1 : 0)
             let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
             configuration.label
-                .font(.jakarta(TypeSize.body, 500))
+                .font(.jakarta(fontSize, 500))
                 .lineLimit(1)
                 .fixedSize()
                 .foregroundStyle(ink.opacity(enabled ? 1 : 0.45))
                 .padding(.horizontal, padX)
                 .frame(height: height)
                 .background(
+                    // The website's key (key3d.css), layer for layer:
+                    //   0 d*3 d*6 -d*2.5 drop  · a soft shadow, pulled in by its negative spread
+                    //   0 d 0 edge             · the edge under the face
+                    //   0 0 0 1px ring         · a hairline just outside the face
+                    //   inset 0 1px 0 light    · a highlight along the top
+                    // Hover raises the face 1 pt (edge and shadow grow); pressed sinks it onto its edge.
                     ZStack {
-                        // The edge under the face, and the drop shadow under both.
+                        let lift: CGFloat = raised ? 4 : 3
+                        let spread = depth * 2.5
+                        Group {
+                            if sunk {
+                                shape.inset(by: 3).fill(drop).blur(radius: 3).offset(y: 2)
+                            } else {
+                                shape.inset(by: spread).fill(drop).blur(radius: depth * lift).offset(y: depth * lift)
+                            }
+                        }
+                        .allowsHitTesting(false)
                         shape.fill(edge).offset(y: edgeH)
-                            .shadow(color: drop, radius: sunk ? 3 : depth * (raised ? 4 : 3), x: 0, y: sunk ? 2 : depth * (raised ? 4 : 3) - depth * 2.5)
+                        shape.inset(by: -1).fill(ring)
                         shape.fill(LinearGradient(colors: face, startPoint: .top, endPoint: .bottom))
-                        shape.strokeBorder(ring, lineWidth: 1)
-                        // inset 0 1px 0 light: a highlight along the top.
                         shape.stroke(light, lineWidth: 1).mask(VStack(spacing: 0) { Rectangle().frame(height: 1.5); Spacer() }).padding(0.5)
                     }
                 )
@@ -98,10 +113,22 @@ struct BtnStyle: PrimitiveButtonStyle {
     /// A fixed keyboard-focus id, for views that react to it (FocusWithin).
     var focusId: String?
 
+    @Environment(\.tone) private var t
+
     func makeBody(configuration: Configuration) -> some View {
-        Button(configuration)
-            .buttonStyle(BtnLook(kind: kind, small: small, large: large))
-            .focusItem(focusId, radius: large ? 10 : 8, activate: configuration.trigger)
+        Group {
+            // Primary and secondary are the website's keys (key3d.css): dark and light.
+            if kind == .primary || kind == .secondary {
+                let look: KeyLook = kind == .primary ? .auto : (t.dark ? .auto : .light)
+                Button(configuration).buttonStyle(KeyFace(look: look, depth: small ? 2 : 3,
+                                                          height: large ? Metric.large : small ? Metric.small : Metric.control,
+                                                          padX: large ? 14 : small ? 10 : 12, radius: large ? Metric.Radius.group : Metric.Radius.field,
+                                                          fontSize: small ? TypeSize.caption : TypeSize.body))
+            } else {
+                Button(configuration).buttonStyle(BtnLook(kind: kind, small: small, large: large))
+            }
+        }
+        .focusItem(focusId, radius: large ? 10 : 8, activate: configuration.trigger)
     }
 }
 

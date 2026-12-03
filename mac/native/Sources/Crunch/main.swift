@@ -184,6 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showTour(_ sender: Any?) { model?.panel = nil; model?.tour = true }
     @objc func showShortcuts(_ sender: Any?) { model?.showKeys = true }
+    @objc func sendFeedback(_ sender: Any?) { openFeedback() }
 }
 
 MainActor.assumeIsolated {

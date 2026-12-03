@@ -103,6 +103,8 @@ enum AppMenu {
         let help = submenu("Help", [
             item("Welcome Tour", #selector(A.showTour(_:))),
             item("Keyboard Shortcuts", #selector(A.showShortcuts(_:))),
+            .separator(),
+            item("Send Feedback…", #selector(A.sendFeedback(_:))),
         ])
         NSApp.helpMenu = help
         return main

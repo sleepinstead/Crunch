@@ -71,8 +71,6 @@ struct SettingsPanel: View {
     let size: CGSize
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
-    @State private var stats: LibraryStats?
-    @State private var statsFailed = false
     @State private var importing = false
     @State private var exporting = false
     @State private var frame: CGRect = .zero
@@ -134,6 +132,9 @@ struct SettingsPanel: View {
                         SetRow(title: "Welcome tour", text: "Pasting, snapping, groups and boards.", first: true) {
                             Button("Show tour") { model.panel = nil; model.tour = true }.buttonStyle(BtnStyle(kind: .secondary, small: true))
                         }
+                        SetRow(title: "Feedback", text: "Report a bug or suggest an idea.") {
+                            Button("Send Feedback") { openFeedback() }.buttonStyle(BtnStyle(kind: .secondary, small: true))
+                        }
                     }
                     SectionLabel(text: "New projects")
                     SetCard {
@@ -159,14 +160,13 @@ struct SettingsPanel: View {
                         SetRow(title: "Auto-empty", text: "Recently deleted, after", first: true) {
                             seg([(0, "Never"), (30, "30 days"), (90, "90 days")], s.trashDays) { v in model.change(["trashDays": v]) { $0.trashDays = v } }
                         }
-                        SetRow(title: "Library", text: stats.map { "\($0.images) images · \(Self.bytes($0.bytes)) · \($0.projects) boards" } ?? (statsFailed ? "Couldn’t load" : "…")) { EmptyView() }
                         SetRow(title: "Export everything", text: "Everything, in one .crunch file.") {
                             Button("Export") { model.exportLibrary(done: { exporting = false }); exporting = true }
                                 .buttonStyle(BtnStyle(kind: .secondary, small: true)).disabled(exporting)
                         }
                         SetRow(title: "Import a backup", text: "Adds its boards next to yours.") {
                             Button("Import") {
-                                model.importBackup(started: { importing = true }, done: { importing = false; loadStats() })
+                                model.importBackup(started: { importing = true }, done: { importing = false })
                             }
                             .buttonStyle(BtnStyle(kind: .secondary, small: true)).disabled(importing)
                         }
@@ -176,17 +176,6 @@ struct SettingsPanel: View {
             }
         }
         .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
-        .onChange(of: model.panel) { p in if p == "settings" { loadStats() } }
-    }
-
-    private func loadStats() {
-        Task {
-            do { stats = try await LibraryAPI.stats(); statsFailed = false } catch { statsFailed = true }
-        }
-    }
-
-    static func bytes(_ b: Double) -> String {
-        b < 1024 ? "\(Int(b)) B" : b < pow(1024, 2) ? String(format: "%.0f KB", b / 1024) : b < pow(1024, 3) ? String(format: "%.1f MB", b / pow(1024, 2)) : String(format: "%.2f GB", b / pow(1024, 3))
     }
 
     private func seg<T: Hashable>(_ opts: [(T, String)], _ value: T, _ on: @escaping (T) -> Void) -> some View {
@@ -871,4 +860,16 @@ struct UpdateDialog: View {
             }
         }
     }
+}
+
+/// The website's feedback form, with this Crunch's and this Mac's versions filled in.
+@MainActor func openFeedback(type: String = "bug") {
+    var c = URLComponents(string: "https://crunchmac.pages.dev/feedback")!
+    let os = ProcessInfo.processInfo.operatingSystemVersion
+    c.queryItems = [
+        URLQueryItem(name: "v", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""),
+        URLQueryItem(name: "os", value: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"),
+        URLQueryItem(name: "type", value: type),
+    ]
+    if let url = c.url { NSWorkspace.shared.open(url) }
 }

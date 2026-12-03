@@ -201,7 +201,7 @@ extension AppModel {
 extension AppModel {
     /// Whether a menu command can run now.
     func canRun(_ action: Selector) -> Bool {
-        if tour || modalOpen { return action == #selector(AppDelegate.showAbout(_:)) || action == #selector(AppDelegate.revealLibrary(_:)) }
+        if tour || modalOpen { return action == #selector(AppDelegate.showAbout(_:)) || action == #selector(AppDelegate.revealLibrary(_:)) || action == #selector(AppDelegate.sendFeedback(_:)) }
         switch action {
         case #selector(AppDelegate.groupLayers(_:)):
             return Set(selectedItems.map { $0.groupId?.isEmpty == false ? $0.groupId! : $0.id }).count > 1

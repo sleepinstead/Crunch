@@ -864,7 +864,7 @@ struct UpdateDialog: View {
 
 /// The website's feedback form, with this Crunch's and this Mac's versions filled in.
 @MainActor func openFeedback(type: String = "bug") {
-    var c = URLComponents(string: "https://crunchmac.pages.dev/feedback")!
+    var c = URLComponents(string: "https://crunchdesign.pages.dev/feedback")!
     let os = ProcessInfo.processInfo.operatingSystemVersion
     c.queryItems = [
         URLQueryItem(name: "v", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""),

@@ -32,4 +32,4 @@ Apple, Mac and macOS are trademarks of Apple Inc. Crunch is an independent proje
 
 ## Changes and contact
 
-We may revise these terms by updating this document. For questions, use the [Contact form](https://crunchmac.pages.dev/contact).
+We may revise these terms by updating this document. For questions, use the [Contact form](https://crunchdesign.pages.dev/contact).

@@ -32,6 +32,6 @@ Crunch isn’t directed at children under 13, and we don’t knowingly collect t
 
 ## Questions, deletion requests and security reports
 
-Use the [Contact form](https://crunchmac.pages.dev/contact) to ask a question, request deletion of a message you sent, or report a security issue privately. Include the email address you used, if any, when requesting deletion. Please leave out passwords, private board contents and other sensitive information from security reports.
+Use the [Contact form](https://crunchdesign.pages.dev/contact) to ask a question, request deletion of a message you sent, or report a security issue privately. Include the email address you used, if any, when requesting deletion. Please leave out passwords, private board contents and other sensitive information from security reports.
 
 If this policy changes, we’ll update this document.

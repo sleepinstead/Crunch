@@ -26,7 +26,7 @@ Crunch keeps the originals in a folder you control and gives you a proper canvas
 ## Install
 
 Download `Crunch-<version>.dmg` from the [latest release](https://github.com/sleepinstead/Crunch/releases/latest)
-(or [Crunch](https://crunchdesign.pages.dev)), open it and drag Crunch into Applications. Crunch isn't
+(or [Crunch](https://crunchdesign.pages.dev/)), open it and drag Crunch into Applications. Crunch isn't
 signed with an Apple Developer ID yet, so the first time you open it macOS asks you to confirm: open System
 Settings › Privacy & Security and click **Open Anyway**. Updates after that install from inside the app.
 

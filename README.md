@@ -33,7 +33,7 @@ Settings › Privacy & Security and click **Open Anyway**. Updates after that in
 ## Project layout
 
 - `mac/` the Mac app: native Swift (AppKit and SwiftUI) with a local library in Rust
-- `dranding/` the logo and app icon sources
+- `design/` the logo and app icon sources
 
 ## Getting started
 

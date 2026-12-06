@@ -7,7 +7,7 @@ no cloud, and it works offline.
 Saving inspiration usually ends up as a folder of screenshots or a bookmarking site that holds your files for you.
 Crunch keeps the originals in a folder you control and gives you a proper canvas to arrange them on.
 
-<!-- Screenshot: a full board with a few images and a text note -->
+![A Crunch Board](design/main.png)
 
 ## What it does
 
@@ -33,7 +33,7 @@ Settings › Privacy & Security and click **Open Anyway**. Updates after that in
 ## Project layout
 
 - `mac/` the Mac app: native Swift (AppKit and SwiftUI) with a local library in Rust
-- `Branding/` the logo and app icon sources
+- `dranding/` the logo and app icon sources
 
 ## Getting started
 
@@ -48,10 +48,7 @@ npm run build    # makes Crunch.app and Crunch.dmg in target/native
 npm test         # Rust and API tests
 ```
 
-The first time, a quick tour shows you around; you can see it again from Settings › Help. `mac/README.md` has
-the details: testing, the library format, icons and releases.
-
-<!-- Screenshot: the dock with board tabs and the Layers panel open -->
+The first time, a quick tour shows you around; you can see it again from Settings › Help. `mac/README.md` has the details: testing, the library format, icons and releases.
 
 ## Everyday shortcuts
 
@@ -80,14 +77,10 @@ Everything is saved in `~/Library/Application Support/Crunch` (File › Show Lib
 To move your library, use **Settings › Library › Export**, then **Import** on the other machine. Importing adds
 boards next to the ones you already have and never overwrites anything.
 
-<!-- Screenshot: Settings panel showing Export and Import -->
+![Crunch Settings](design/settings.png)
 
 ## A few more things
 
 - Crunch works fully offline. It only goes online when you add an image from a link, and to check
   GitHub for a new version (at launch and from Settings › Updates). No account, no telemetry.
 - Its library server listens only on this Mac (127.0.0.1); other machines can't reach it.
-
-## License
-
-MIT

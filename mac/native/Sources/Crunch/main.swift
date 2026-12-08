@@ -100,7 +100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showAbout(_ sender: Any?) {
         NSApp.orderFrontStandardAboutPanel(options: [
-            .credits: NSAttributedString(string: "A local-first inspiration canvas. Everything stays on this Mac."),
+            .credits: NSAttributedString(string: "A free, open-source moodboard. Everything stays on this Mac."),
         ])
     }
 
@@ -115,7 +115,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 case .success(let v):
                     if let info = v as? [String: Any], let version = info["version"] as? String {
                         model.panel = nil
-                        model.updateOffer = UpdateOffer(version: version, current: self.updater.current, notes: info["notes"] as? String ?? "", allowSkip: true)
+                        model.updateOffer = UpdateOffer(version: version, current: self.updater.current, notes: info["notes"] as? String ?? "")
                     } else {
                         model.toast("You have the newest version of Crunch.")
                     }
@@ -184,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func showTour(_ sender: Any?) { model?.panel = nil; model?.tour = true }
     @objc func showShortcuts(_ sender: Any?) { model?.showKeys = true }
-    @objc func sendFeedback(_ sender: Any?) { openFeedback() }
+    @objc func contact(_ sender: Any?) { openContact() }
 }
 
 MainActor.assumeIsolated {

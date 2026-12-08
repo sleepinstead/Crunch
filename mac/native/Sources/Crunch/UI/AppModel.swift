@@ -29,7 +29,6 @@ struct UpdateOffer: Equatable {
     let version: String
     let current: String
     let notes: String
-    let allowSkip: Bool
 }
 
 /// Where new images go: the pointer, a screen point (a drop), a world point (a menu), or the
@@ -50,8 +49,6 @@ final class AppModel: ObservableObject {
     @Published var toasts: [Toast] = []
     @Published var confirmDelete: Project? { didSet { if confirmDelete != nil { modalOpened() } } }
     @Published var showKeys = false { didSet { if showKeys { modalOpened() } } }
-    /// Settings › Updates › Show Versions: every published version.
-    @Published var showVersions = false { didSet { if showVersions { modalOpened() } } }
     @Published var urlDialog: Placement? { didSet { if urlDialog != nil { modalOpened() } } }
     @Published var tour = false { didSet { if tour { modalOpened() } } }
     @Published var updateOffer: UpdateOffer? { didSet { if updateOffer != nil { modalOpened() } } }
@@ -303,7 +300,7 @@ final class AppModel: ObservableObject {
             DispatchQueue.main.async {
                 guard let self, case .success(let v) = result, let info = v as? [String: Any], let version = info["version"] as? String else { return }
                 if version == self.settings.skippedVersion || self.dismissedThisSession.contains(version) { return }
-                self.updateOffer = UpdateOffer(version: version, current: info["current"] as? String ?? self.updater.current, notes: info["notes"] as? String ?? "", allowSkip: true)
+                self.updateOffer = UpdateOffer(version: version, current: info["current"] as? String ?? self.updater.current, notes: info["notes"] as? String ?? "")
             }
         }
     }

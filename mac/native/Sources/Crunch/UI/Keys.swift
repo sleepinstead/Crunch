@@ -6,7 +6,7 @@ import AppKit
 extension AppModel {
     /// A dialog or the tour is up: canvas shortcuts are off, Return and Escape belong to it.
     var modalOpen: Bool {
-        confirmDelete != nil || showKeys || showVersions || urlDialog != nil || updateOffer != nil || tour || trashConfirm != nil
+        confirmDelete != nil || showKeys || urlDialog != nil || updateOffer != nil || tour || trashConfirm != nil
     }
 
     /// The canvas's selection right now (the published copy follows it up to 0.1 s later).
@@ -37,7 +37,6 @@ extension AppModel {
         if confirmDelete != nil { confirmDelete = nil; return }
         if urlDialog != nil { urlDialog = nil; return }
         if showKeys { showKeys = false; return }
-        if showVersions { showVersions = false; return }
         if panel != nil { panel = nil; return }
         cmd("escape")
     }
@@ -201,7 +200,7 @@ extension AppModel {
 extension AppModel {
     /// Whether a menu command can run now.
     func canRun(_ action: Selector) -> Bool {
-        if tour || modalOpen { return action == #selector(AppDelegate.showAbout(_:)) || action == #selector(AppDelegate.revealLibrary(_:)) || action == #selector(AppDelegate.sendFeedback(_:)) }
+        if tour || modalOpen { return action == #selector(AppDelegate.showAbout(_:)) || action == #selector(AppDelegate.revealLibrary(_:)) || action == #selector(AppDelegate.contact(_:)) }
         switch action {
         case #selector(AppDelegate.groupLayers(_:)):
             return Set(selectedItems.map { $0.groupId?.isEmpty == false ? $0.groupId! : $0.id }).count > 1

@@ -104,7 +104,7 @@ enum AppMenu {
             item("Welcome Tour", #selector(A.showTour(_:))),
             item("Keyboard Shortcuts", #selector(A.showShortcuts(_:))),
             .separator(),
-            item("Send Feedback…", #selector(A.sendFeedback(_:))),
+            item("Contact Crunch…", #selector(A.contact(_:))),
         ])
         NSApp.helpMenu = help
         return main

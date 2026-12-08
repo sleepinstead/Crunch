@@ -132,8 +132,8 @@ struct SettingsPanel: View {
                         SetRow(title: "Welcome tour", text: "Pasting, snapping, groups and boards.", first: true) {
                             Button("Show tour") { model.panel = nil; model.tour = true }.buttonStyle(BtnStyle(kind: .secondary, small: true))
                         }
-                        SetRow(title: "Feedback", text: "Report a bug or suggest an idea.") {
-                            Button("Send Feedback") { openFeedback() }.buttonStyle(BtnStyle(kind: .secondary, small: true))
+                        SetRow(title: "Contact", text: "Ask, report a bug or share an idea.") {
+                            Button("Contact Crunch") { openContact() }.buttonStyle(BtnStyle(kind: .secondary, small: true))
                         }
                     }
                     SectionLabel(text: "New projects")
@@ -183,7 +183,7 @@ struct SettingsPanel: View {
     }
 }
 
-/// Settings › Updates: this version, a manual check, and every published version (a dialog).
+/// Settings › Updates: this version and a manual check.
 struct UpdatesSection: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
@@ -197,18 +197,7 @@ struct UpdatesSection: View {
             SetRow(title: "Crunch \(model.updater.current)", text: checking ? "Checking…" : status ?? "Checks GitHub at launch.", first: true) {
                 Button("Check for Updates", action: check).buttonStyle(BtnStyle(kind: .secondary, small: true)).disabled(checking)
             }
-            SetRow(title: "All versions", text: "Install any published version.") {
-                Button("Show Versions") { model.showVersions = true }.buttonStyle(BtnStyle(kind: .secondary, small: true))
-            }
         }
-    }
-
-    static func day(_ iso: String?) -> String {
-        guard let iso else { return "" }
-        let f = ISO8601DateFormatter()
-        f.formatOptions = [.withInternetDateTime, .withFractionalSeconds]
-        let d = f.date(from: iso) ?? ISO8601DateFormatter().date(from: iso)
-        return d.map { $0.formatted(.dateTime.day().month(.abbreviated).year()) } ?? ""
     }
 
     private func check() {
@@ -221,7 +210,7 @@ struct UpdatesSection: View {
                 case .success(let v):
                     if let info = v as? [String: Any], let version = info["version"] as? String {
                         model.panel = nil
-                        model.updateOffer = UpdateOffer(version: version, current: model.updater.current, notes: info["notes"] as? String ?? "", allowSkip: true)
+                        model.updateOffer = UpdateOffer(version: version, current: model.updater.current, notes: info["notes"] as? String ?? "")
                     } else { status = "You have the newest version." }
                 case .failure(let e): status = e.message
                 }
@@ -557,101 +546,6 @@ private struct TrashCard: View {
     }
 }
 
-// MARK: Versions dialog
-
-/// Every published version, newest first: the installed one marked, any other installable
-/// (older ones too), a skipped one labelled.
-struct VersionsDialog: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.tone) private var t
-    @State private var list: [[String: Any]]?
-    @State private var error: String?
-
-    var body: some View {
-        DialogBox {
-            VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .top) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        DialogTitle(text: "All versions")
-                        Text("You have Crunch \(model.updater.current).").font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2)
-                    }
-                    Spacer()
-                    IconButton(icon: "X", tip: "Close") { model.showVersions = false }
-                }
-                Group {
-                    if let list {
-                        if list.isEmpty {
-                            note("No published versions yet.")
-                        } else {
-                            ScrollView {
-                                VStack(spacing: 0) {
-                                    ForEach(Array(list.enumerated()), id: \.offset) { i, r in row(r, first: i == 0) }
-                                }
-                                .padding(.horizontal, 12)
-                            }
-                            .frame(maxHeight: 320)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.surfaceSunk))
-                        }
-                    } else if let error {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(error).font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.danger).fixedSize(horizontal: false, vertical: true)
-                            Button("Try Again", action: load).buttonStyle(BtnStyle(kind: .secondary, small: true))
-                        }
-                    } else {
-                        note("Loading…")
-                    }
-                }
-                .padding(.top, 14)
-            }
-        }
-        .focusScope("versions", defaultAction: { model.showVersions = false })
-        .onAppear(perform: load)
-    }
-
-    private func note(_ s: String) -> some View {
-        Text(s).font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text3).frame(maxWidth: .infinity, minHeight: 60)
-            .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.surfaceSunk))
-    }
-
-    @ViewBuilder private func row(_ r: [String: Any], first: Bool) -> some View {
-        let v = r["version"] as? String ?? ""
-        VStack(spacing: 0) {
-            if !first { Rectangle().fill(t.border).frame(height: 1) }
-            HStack(spacing: 10) {
-                Text(v).font(.jakarta(TypeSize.body, 600, tabular: true)).foregroundStyle(t.text)
-                Text(UpdatesSection.day(r["date"] as? String)).font(.jakarta(TypeSize.caption, 400)).foregroundStyle(t.text3).frame(maxWidth: .infinity, alignment: .leading)
-                if r["installed"] as? Bool == true {
-                    Text("Installed").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text2).frame(height: Metric.small)
-                } else {
-                    if v == model.settings.skippedVersion { Text("Skipped").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3) }
-                    Button("Install") {
-                        model.showVersions = false
-                        model.panel = nil
-                        model.updateOffer = UpdateOffer(version: v, current: model.updater.current, notes: r["notes"] as? String ?? "", allowSkip: false)
-                    }
-                    .buttonStyle(BtnStyle(kind: .secondary, small: true))
-                }
-            }
-            .padding(.vertical, 8)
-            .accessibilityElement(children: .combine)
-        }
-    }
-
-    private func load() {
-        list = nil
-        error = nil
-        model.updater.handle("update_versions", args: [:]) { result in
-            DispatchQueue.main.async {
-                switch result {
-                case .success(let v): list = v as? [[String: Any]] ?? []
-                case .failure(let e): error = e.message
-                }
-            }
-        }
-    }
-}
-
 // MARK: Update dialog
 
 /// An update, in two steps as macOS does them: Download (with progress), then it stops at
@@ -692,7 +586,6 @@ struct UpdateDialog: View {
     private var ready: Bool { stage == "ready" }
     /// Installing or restarting: nothing can stop it now.
     private var installing: Bool { stage == "installing" || stage == "restarting" }
-    private var newer: Bool { Updater.newer(offer.version, than: offer.current) }
     private var pct: Int? {
         guard let p = progress else { return nil }
         let total = (p["total"] as? NSNumber)?.doubleValue ?? 0
@@ -707,16 +600,16 @@ struct UpdateDialog: View {
     private var primaryLabel: String {
         if stage == "failed" { return "Try Again" }
         if ready || installing { return "Install & Restart" }
-        return newer ? "Download Update" : "Download \(offer.version)"
+        return "Download Update"
     }
 
     var body: some View {
         DialogBox {
             VStack(alignment: .leading, spacing: 0) {
-                DialogTitle(text: newer ? "Crunch \(offer.version) is available" : "Install Crunch \(offer.version)?")
+                DialogTitle(text: "Crunch \(offer.version) is available")
                 // The version line, with a quiet link to the notes at its end.
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("You have version \(offer.current).\(newer ? "" : " This is an older version; your library stays as it is.")")
+                    Text("You have version \(offer.current).")
                         .font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2)
                         .fixedSize(horizontal: false, vertical: true)
                     Spacer(minLength: 0)
@@ -771,13 +664,11 @@ struct UpdateDialog: View {
                     .accessibilityElement(children: .combine)
                 }
                 HStack(spacing: 8) {
-                    if offer.allowSkip {
-                        Button("Skip This Version") {
-                            model.change(["skippedVersion": offer.version]) { $0.skippedVersion = offer.version }
-                            model.updateOffer = nil
-                        }
-                        .buttonStyle(BtnStyle(kind: .ghost)).disabled(installing)
+                    Button("Skip This Version") {
+                        model.change(["skippedVersion": offer.version]) { $0.skippedVersion = offer.version }
+                        model.updateOffer = nil
                     }
+                    .buttonStyle(BtnStyle(kind: .ghost)).disabled(installing)
                     Spacer()
                     Button("Cancel") {
                         model.dismissedThisSession.insert(offer.version)
@@ -862,14 +753,7 @@ struct UpdateDialog: View {
     }
 }
 
-/// The website's feedback form, with this Crunch's and this Mac's versions filled in.
-@MainActor func openFeedback(type: String = "bug") {
-    var c = URLComponents(string: "https://crunchdesign.pages.dev/feedback")!
-    let os = ProcessInfo.processInfo.operatingSystemVersion
-    c.queryItems = [
-        URLQueryItem(name: "v", value: Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""),
-        URLQueryItem(name: "os", value: "\(os.majorVersion).\(os.minorVersion).\(os.patchVersion)"),
-        URLQueryItem(name: "type", value: type),
-    ]
-    if let url = c.url { NSWorkspace.shared.open(url) }
+/// The website's contact form: questions, bugs and ideas.
+@MainActor func openContact() {
+    if let url = URL(string: "https://crunchdesign.pages.dev/contact") { NSWorkspace.shared.open(url) }
 }

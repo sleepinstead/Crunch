@@ -4,7 +4,7 @@ These terms cover the Crunch app and the Crunch website.
 
 ## Software license
 
-Crunch is free, open-source software under the [MIT License](./License.md). You may use, copy, modify and share it under that license. If these terms conflict with the software license, the license governs the software.
+Crunch is free, open-source software under the [MIT License](./LICENSE). You may use, copy, modify and share it under that license. If these terms conflict with the software license, the license governs the software.
 
 ## Your content and backups
 
@@ -14,7 +14,7 @@ Crunch keeps local backups of your library. A lost Mac or failed disk can take t
 
 ## Acceptable use and feedback
 
-Use Crunch and the website lawfully and respect other people’s rights. Don’t disrupt the website or send spam or harmful material through the forms.
+Use Crunch and the website lawfully and respect other people’s rights. Don’t disrupt the website or send spam or harmful material through the contact form.
 
 If you send suggestions, we may use them to improve Crunch without owing you payment. Please keep confidential information out of your suggestions.
 
@@ -26,7 +26,7 @@ To the fullest extent permitted by law, the makers of Crunch are not liable for 
 
 ## Third-party services and trademarks
 
-GitHub, Cloudflare, Shields.io, Formspree and Buy Me a Coffee have their own terms. For details on what the app and website send to other services, see [Privacy and Security](./Privacy%20and%20Security.md).
+GitHub, Cloudflare, Shields.io, Formspree and Buy Me a Coffee have their own terms. For details on what the app and website send to other services, see [Privacy and Security](./Privacy-Security.md).
 
 Apple, Mac and macOS are trademarks of Apple Inc. Crunch is an independent project.
 

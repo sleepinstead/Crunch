@@ -220,8 +220,7 @@ fn migrate_v2(db: &Connection) -> rusqlite::Result<()> {
 }
 
 /// Columns added without a schema version: nullable, and ignored by versions that don't know them,
-/// so a library opened here still opens in an older Crunch (Settings › Show Versions installs
-/// those). Runs on every open; a no-op once the columns exist.
+/// so a library opened here still opens in an older Crunch. Runs on every open; a no-op once the columns exist.
 fn ensure_optional_columns(db: &Connection) -> rusqlite::Result<()> {
     // Text layers choose a typeface (null: the default sans).
     for t in ["items", "trash"] {

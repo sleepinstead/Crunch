@@ -16,7 +16,7 @@ private func strong(_ s: String, _ t: Tone) -> Text { Text(s).font(.jakarta(Type
 private func tourSteps(_ t: Tone) -> [TourStep] {
     [
         TourStep(kicker: "Welcome", title: "A home for every reference",
-                 text: Text("Crunch is an infinite canvas for collecting images. Everything stays on your computer."), ink: .hex(0xD9541F), scene: 0),
+                 text: Text("Crunch is a moodboard for collecting and arranging images. Everything stays on your computer."), ink: .hex(0xD9541F), scene: 0),
         TourStep(kicker: "Collect", title: "Paste anything",
                  text: Text("Copy an image or a link and press ") + strong("⌘V", t) + Text(". You can also drop files anywhere. Crunch saves the full file."), ink: .hex(0x2383E2), scene: 1),
         TourStep(kicker: "Arrange", title: "Drag, and it snaps",

@@ -216,10 +216,10 @@ extension View {
     func inFocusScope(_ scope: FocusScope) -> some View { environment(\.focusScope, scope) }
 
     /// Makes this view a keyboard stop in the nearest scope.
-    func focusItem(_ id: String? = nil, label: String? = nil, tipKey: String? = nil, group: String? = nil, selected: Bool = false, selectsOnFocus: Bool = false, radius: CGFloat = 8,
+    func focusItem(_ id: String? = nil, label: String? = nil, showsTip: Bool = true, tipKey: String? = nil, group: String? = nil, selected: Bool = false, selectsOnFocus: Bool = false, radius: CGFloat = 8,
                    ring: Bool = true, disabled: Bool = false, activate: (() -> Void)? = nil,
                    onKey: ((NSEvent) -> Bool)? = nil, onFocus: (() -> Void)? = nil, focusedNow: Bool = false) -> some View {
-        modifier(ItemModifier(id: id, label: label, tipKey: tipKey, group: group, selected: selected, selectsOnFocus: selectsOnFocus, radius: radius, ring: ring,
+        modifier(ItemModifier(id: id, label: label, showsTip: showsTip, tipKey: tipKey, group: group, selected: selected, selectsOnFocus: selectsOnFocus, radius: radius, ring: ring,
                               disabled: disabled, activate: activate, onKey: onKey, onFocus: onFocus, focusedNow: focusedNow))
     }
 }
@@ -270,6 +270,7 @@ private struct ScopeModifier: ViewModifier {
 private struct ItemModifier: ViewModifier {
     let id: String?
     let label: String?
+    let showsTip: Bool
     let tipKey: String?
     let group: String?
     let selected: Bool
@@ -308,7 +309,7 @@ private struct ItemModifier: ViewModifier {
                 let _ = scope?.items[key]?.frame = g.frame(in: .named("root"))
                 Color.clear
             })
-            .overlay { if let scope, ring { FocusRing(scope: scope, id: key, radius: radius, tip: tipKey == nil && label == nil ? nil : label, tipKey: tipKey) } }
+            .overlay { if let scope, ring { FocusRing(scope: scope, id: key, radius: radius, tip: showsTip ? label : nil, tipKey: tipKey) } }
             .onChange(of: focusedNow) { on in if on, scope?.focused != key { scope?.focused = key } }
             .onDisappear {
                 scope?.items[key] = nil

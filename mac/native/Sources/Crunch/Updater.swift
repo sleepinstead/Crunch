@@ -6,7 +6,7 @@ import Foundation
 /// only when its signature matches the updater key in Info.plist (`CrunchUpdatePublicKey`).
 /// Nothing else is sent anywhere: no identifiers, no telemetry.
 ///
-/// The interface asks through: update_current, update_check, update_versions, update_progress,
+/// The interface asks through: update_current, update_check, update_progress,
 /// and the two steps of updating, as macOS does it: update_download fetches and verifies a version
 /// and stops ("ready"); update_apply installs it and restarts. update_cancel stops a download or
 /// drops a downloaded update.
@@ -16,10 +16,9 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
     private static let repo = "sleepinstead/Crunch"
     private let env = ProcessInfo.processInfo.environment
 
-    /// Where releases live. CRUNCH_UPDATE_BASE / CRUNCH_UPDATE_LIST point at a mock server for
+    /// Where releases live. CRUNCH_UPDATE_BASE points at a mock server for
     /// testing; a bundle from anywhere still needs a valid signature to be installed.
     private var base: String { env["CRUNCH_UPDATE_BASE"] ?? "https://github.com/\(Self.repo)/releases" }
-    private var listURL: String { env["CRUNCH_UPDATE_LIST"] ?? "https://api.github.com/repos/\(Self.repo)/releases?per_page=50" }
 
     var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0" }
     private var publicKey: String { Bundle.main.object(forInfoDictionaryKey: "CrunchUpdatePublicKey") as? String ?? "" }
@@ -38,7 +37,6 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
         case "update_current": reply(.success(current))
         case "update_progress": lock.lock(); let p = progress; lock.unlock(); reply(.success(p))
         case "update_check": check(reply)
-        case "update_versions": versions(reply)
         case "update_download":
             guard let v = args["version"] as? String, Self.parse(v) != nil else { return reply(.failure(Failure(message: "That isn't a version number."))) }
             download(v, reply)
@@ -119,53 +117,10 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
         }
     }
 
-    private struct GhRelease: Decodable {
-        struct Asset: Decodable { let name: String }
-        let tag_name: String
-        let body: String?
-        let published_at: String?
-        let draft: Bool
-        let prerelease: Bool
-        let assets: [Asset]
-    }
-
-    /// Every installable version, newest first. Read from the latest release's versions.json (a
-    /// plain download); GitHub's API is the fallback, as it allows only 60 requests an hour.
-    private func versions(_ reply: @escaping (Result<Any?, Failure>) -> Void) {
-        struct Entry: Decodable { let version: String; let notes: String?; let date: String? }
-        get("\(base)/latest/download/versions.json") { r in
-            if case .success(let data) = r, let list = try? JSONDecoder().decode([Entry].self, from: data), !list.isEmpty {
-                let out: [[String: Any]] = list.compactMap { e in
-                    guard Self.parse(e.version) != nil else { return nil }
-                    return ["version": e.version, "notes": e.notes ?? "", "date": e.date ?? NSNull(), "installed": e.version == self.current]
-                }
-                return reply(.success(out))
-            }
-            self.versionsFromAPI(reply)
-        }
-    }
-
-    private func versionsFromAPI(_ reply: @escaping (Result<Any?, Failure>) -> Void) {
-        get(listURL) { r in
-            switch r {
-            case .failure(let e): reply(.failure(e))
-            case .success(let data):
-                guard let list = try? JSONDecoder().decode([GhRelease].self, from: data) else { return reply(.failure(Failure(message: "The list of versions couldn't be read."))) }
-                let out: [[String: Any]] = list.compactMap { rel in
-                    guard !rel.draft, !rel.prerelease, rel.assets.contains(where: { $0.name == "latest.json" }) else { return nil }
-                    let v = rel.tag_name.hasPrefix("v") ? String(rel.tag_name.dropFirst()) : rel.tag_name
-                    guard Self.parse(v) != nil else { return nil }
-                    return ["version": v, "notes": rel.body ?? "", "date": rel.published_at ?? NSNull(), "installed": v == self.current]
-                }
-                reply(.success(out))
-            }
-        }
-    }
-
     // MARK: Install
 
-    /// Download and verify `version` (any listed version, older ones too), then stop: stage
-    /// "ready" until update_apply.
+    /// Download and verify `version`, which must be newer than this one, then stop: stage "ready"
+    /// until update_apply.
     private func download(_ version: String, _ reply: @escaping (Result<Any?, Failure>) -> Void) {
         cancel()
         setProgress { $0 = ["stage": "downloading", "downloaded": 0, "total": NSNull(), "error": NSNull()] }
@@ -173,7 +128,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
             self.setProgress { $0["stage"] = "failed"; $0["error"] = e.message }
             reply(.failure(e))
         }
-        guard version != current else { return fail(Failure(message: "Version \(version) is already installed.")) }
+        guard Self.newer(version, than: current) else { return fail(Failure(message: "Crunch only updates to a newer version.")) }
         manifest(version) { r in
             guard case .success(let m) = r else { if case .failure(let e) = r { fail(e) }; return }
             guard m.version.trimmingCharacters(in: CharacterSet(charactersIn: "v")) == version,

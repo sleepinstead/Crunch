@@ -197,7 +197,7 @@ struct LayersTab: View {
                          else { model.cmd("patch", ["patches": [r.ids[0]: ["name": v.trimmingCharacters(in: .whitespaces)]]]) }
                      })
             // Keyboard: ↑ ↓ move along the layers, Return selects (⇧ adds), F2 renames.
-            .focusItem("layer-\(r.id)", label: name, group: "layers", selected: selected, radius: Metric.Radius.field, ring: renaming != r.id, activate: {
+            .focusItem("layer-\(r.id)", label: name, showsTip: false, group: "layers", selected: selected, radius: Metric.Radius.field, ring: renaming != r.id, activate: {
                 let add = NSApp.currentEvent?.modifierFlags.contains(.shift) == true
                 model.cmd("select", ["ids": ids, "how": add ? "toggle" : "replace"])
             }, onKey: { e in
@@ -266,7 +266,6 @@ private struct LayerRowView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
     @State private var hover = false
-    private let tipId = UUID()
 
     // Only the twisty, the rename field and the lock / eye / ungroup buttons take clicks
     // themselves; everywhere else the press area underneath handles them.
@@ -286,14 +285,14 @@ private struct LayerRowView: View {
             }
             HStack(spacing: 1) {
                 if case .group = row.kind {
-                    act("Ungroup", on: false, tip: "Ungroup", key: "⇧⌘G") {
+                    act("Ungroup", label: "Ungroup") {
                         model.cmd("select", ["ids": row.ids, "how": "replace"])
                         model.cmd("ungroup")
                     }.opacity(hover ? 1 : 0)
                 }
-                act(locked ? "Lock" : "LockOpen", on: locked, tip: locked ? "Unlock" : "Lock") { model.cmd("toggleFlag", ["ids": row.ids, "flag": "locked"]) }
+                act(locked ? "Lock" : "LockOpen", label: locked ? "Unlock" : "Lock") { model.cmd("toggleFlag", ["ids": row.ids, "flag": "locked"]) }
                     .opacity(hover || locked || hidden ? 1 : 0)
-                act(hidden ? "EyeOff" : "Eye", on: hidden, tip: hidden ? "Show" : "Hide") { model.cmd("toggleFlag", ["ids": row.ids, "flag": "hidden"]) }
+                act(hidden ? "EyeOff" : "Eye", label: hidden ? "Show" : "Hide") { model.cmd("toggleFlag", ["ids": row.ids, "flag": "hidden"]) }
                     .opacity(hover || locked || hidden ? 1 : 0)
                 // A group opens and closes from the arrow at the end of its row, so every
                 // thumbnail lines up with the "Layers" heading.
@@ -319,26 +318,21 @@ private struct LayerRowView: View {
         })
         .overlay(alignment: .top) { if dropAbove { Capsule().fill(t.accent).frame(height: 2).padding(.horizontal, 6).offset(y: -1).allowsHitTesting(false) } }
         .overlay(alignment: .bottom) { if dropBelow { Capsule().fill(t.accent).frame(height: 2).padding(.horizontal, 6).offset(y: 1).allowsHitTesting(false) } }
-        .onDisappear { Tips.shared.leave(tipId) }
     }
 
-    /// The row's press area, also tracking hover (and the name's tooltip).
+    /// The row's press area, also tracking hover.
     private var pressArea: PressArea {
         var p = press
-        let name = name, id = tipId
-        p.onHover = { on, rect in
-            hover = on
-            if on { Tips.shared.enter(id, label: name, key: nil, rect: rect) } else { Tips.shared.leave(id) }
-        }
+        p.onHover = { on, _ in hover = on }
         return p
     }
 
-    private func act(_ icon: String, on: Bool, tip: String, key: String? = nil, _ action: @escaping () -> Void) -> some View {
-        LayerAct(icon: icon, on: on, tip: tip, action: action).tooltip(tip, key: key).accessibilityLabel(tip)
+    private func act(_ icon: String, label: String, _ action: @escaping () -> Void) -> some View {
+        LayerAct(icon: icon, action: action).accessibilityLabel(label)
     }
 
     private struct LayerAct: View {
-        let icon: String, on: Bool, tip: String
+        let icon: String
         let action: () -> Void
         @Environment(\.tone) private var t
         @State private var hover = false
@@ -348,7 +342,7 @@ private struct LayerRowView: View {
                     .frame(width: 22, height: Metric.chip)
                     .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(hover ? t.surfaceSunk : .clear))
                     .contentShape(Rectangle())
-            }.buttonStyle(Plain(radius: 5, label: tip)).onHover { hover = $0 }
+            }.buttonStyle(Plain(radius: 5)).onHover { hover = $0 }
         }
     }
 }

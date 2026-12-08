@@ -176,7 +176,6 @@ enum TestScript {
             do { try await LibraryAPI.exportLibrary(to: URL(fileURLWithPath: arg)); print("EXPORTED \(arg)") } catch { print("EXPORT FAILED \(error)") }
         case "import":
             await model.importBackup(URL(fileURLWithPath: arg))
-        case "versions": model.showVersions = true
         case "ax":
             // What VoiceOver gets: role, label, value, selected; "UNLABELLED" flags a control with no name.
             // As VoiceOver does when it connects: SwiftUI builds its tree for assistive apps only.
@@ -221,7 +220,7 @@ enum TestScript {
             if let c = w.window.contentView { walk(c, 0) }
         case "theme": model.change(["uiTheme": arg]) { $0.uiTheme = arg }
         case "update":
-            model.updateOffer = UpdateOffer(version: arg, current: model.updater.current, notes: "## What's new\n- Native interface\n- Drag and drop fixed", allowSkip: true)
+            model.updateOffer = UpdateOffer(version: arg, current: model.updater.current, notes: "## What's new\n- Native interface\n- Drag and drop fixed")
         case "pasteurl":
             let pb = NSPasteboard(name: .init("crunch-test-\(UUID().uuidString)"))
             pb.clearContents()

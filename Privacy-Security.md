@@ -10,7 +10,7 @@ Your library is yours to copy or export with **File › Export Library**. Deleti
 
 - **Updates.** Crunch checks GitHub Releases for updates after launch and when you check from Settings. It downloads an update when you choose to download it. GitHub receives your IP address and request details.
 - **Images from links.** When you add an image from a web address, Crunch requests that image or the page’s preview image from the relevant website. The website receives your IP address and request details.
-- **Feedback.** Choosing **Send Feedback** in Crunch opens the website in your browser with your Crunch and macOS versions in the link. Pressing **Send** on that page submits the form.
+- **Contact.** Choosing **Contact Crunch** in the app opens the website’s contact form in your browser. Pressing **Send** on that page submits the form.
 
 ## How Crunch protects your library
 
@@ -23,7 +23,7 @@ Daily local backups help recover from some problems with your library. If the Ma
 - **Hosting.** Cloudflare Pages hosts the site and processes IP addresses and request details to serve it and protect it from abuse. [Cloudflare privacy policy](https://www.cloudflare.com/privacypolicy/)
 - **Browser storage.** The site uses local storage to remember the last GitHub star count and session storage to remember whether the startup screen has played. The site’s code does not set cookies or run analytics or advertising scripts.
 - **GitHub and Shields.io.** The website requests the star count and release information from GitHub and can use Shields.io when GitHub is rate-limited. The installer itself comes from GitHub Releases.
-- **Feedback and contact.** Formspree delivers messages to us. The feedback form sends your message, your email if you provide one, and the Crunch and macOS versions when available. The contact form sends your message and requires an email so we can reply. We use these submissions to respond and improve Crunch. [Formspree privacy policy](https://formspree.io/legal/privacy-policy/)
+- **Contact.** Formspree delivers messages to us. The contact form sends your message, its topic, and your email if you provide one so we can reply. We use these submissions to respond and improve Crunch. [Formspree privacy policy](https://formspree.io/legal/privacy-policy/)
 - **Donations.** The Buy Me a Coffee link opens a separate service with its own privacy policy.
 
 ## Children

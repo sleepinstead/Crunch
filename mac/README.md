@@ -117,7 +117,7 @@ npm test
   Finder), Edit (Undo, Redo, Copy, Paste, Duplicate ⌘D, Delete, Select All), Arrange (Add Text,
   Group ⌘G, Ungroup ⇧⌘G, Bring to Front, Send to Back, Rotate 90°, Lock ⇧⌘L, Hide ⇧⌘H), View
   (Toggle Sidebar ⌘S, Zoom In ⌘=, Zoom Out ⌘-, Actual Size ⌘0, Zoom to Fit, Recently Deleted, Full
-  Screen), Window, Help (Welcome Tour, Keyboard Shortcuts).
+  Screen), Window, Help (Welcome Tour, Keyboard Shortcuts, Contact Crunch…).
 - Drop images, files or links from Finder or a browser onto the canvas; paste images or links.
 - Double-clicking a `.crunch` backup (or dropping it on the Dock icon) imports it.
 - One copy at a time: opening Crunch again brings the open window forward.
@@ -127,16 +127,18 @@ npm test
 
 ## Icon and branding
 
-The app icon is the brand's light icon (`../Branding/AppIcon/light.png`). It's used for the Dock,
-Finder, the window and the packaged `.app` and `.dmg` (`native/Resources/icon.icns`). To rebuild
-it after changing the source (needs `rsvg-convert`: `brew install librsvg`):
+The app icon is `../design/appicon/app-icon.png` (made in Icon Composer from
+`../design/appicon/crunch.icon`). It's used for the Dock, Finder, the window and the packaged `.app`
+and `.dmg` (`native/Resources/icon.icns`). To rebuild it after changing the source (needs
+`rsvg-convert`: `brew install librsvg`):
 
 ```bash
 npm run icons
 ```
 
-The in-app logo (the C in a circle, top right of the canvas) comes from `../Branding/Frame 2.svg`
-(light) and `Frame 1.svg` (dark), drawn by `BrandMark` in `native/Sources/Crunch/UI/DockView.swift`.
+The in-app logo (the C in a ring, top left of the canvas) comes from `../design/logo-updated.svg`
+(light) and `../design/Logo-Inverted.svg` (dark), drawn by `BrandMark` in
+`native/Sources/Crunch/UI/DockView.swift`.
 
 ## Installer
 
@@ -154,8 +156,7 @@ Settings › Updates. Nothing else is sent: no identifiers, no telemetry. Offlin
   settings), **Cancel** (asks again next launch) and **Download Update**, which downloads with
   progress, checks the signature and stops: **Install & Restart** then installs it and relaunches.
   Cancelling before that drops the download.
-- Settings › Updates › **Show Versions** opens a dialog listing every published version, skipped
-  and older ones included, and installs any of them. Installing an older version leaves the library as it is.
+- Crunch only installs versions newer than itself.
 - Every update is signed with the Crunch updater key; the app only installs a bundle whose
   signature matches the public key in `native/Info.plist` (`CrunchUpdatePublicKey`; the same key
   every version has used, so any installed Crunch updates straight to this one).
@@ -166,7 +167,6 @@ How it finds versions (`native/Sources/Crunch/Updater.swift`):
 |---|---|
 | Newest version | `github.com/sleepinstead/Crunch/releases/latest/download/latest.json` |
 | A specific version | `github.com/sleepinstead/Crunch/releases/download/v<version>/latest.json` |
-| The list of versions | `api.github.com/repos/sleepinstead/Crunch/releases` (60 requests an hour without a token) |
 
 ## Releases
 

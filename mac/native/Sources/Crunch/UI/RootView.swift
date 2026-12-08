@@ -16,13 +16,11 @@ struct RootView: View {
                         .frame(width: g.size.width, height: g.size.height - CanvasView.dockSpace)
                 }
 
-                // The logo sits on the canvas, so it follows the canvas's tone; out of the way while a
-                // right-hand panel is open.
+                // The logo sits on the canvas, top left, so it follows the canvas's tone; the sidebar
+                // slides over it.
                 if model.settings.showName {
                     BrandMark(dark: model.canvasTone.dark)
-                        .opacity(model.panel == "settings" ? 0 : 1)
-                        .animation(.easeOut(duration: 0.15), value: model.panel)
-                        .position(x: g.size.width - 16 - 18, y: 16 + 18)
+                        .position(x: 16 + 18, y: 16 + 18)
                         .allowsHitTesting(false)
                 }
 
@@ -99,7 +97,7 @@ struct RootView: View {
     // MARK: Dialogs
 
     @ViewBuilder private func dialogs(in size: CGSize) -> some View {
-        if model.confirmDelete != nil || model.showKeys || model.showVersions || model.urlDialog != nil || model.updateOffer != nil {
+        if model.confirmDelete != nil || model.showKeys || model.urlDialog != nil || model.updateOffer != nil {
             Color.hex(0x0F0F0F, 0.2).ignoresSafeArea().chrome().accessibilityHidden(true)
                 .onTapGesture { closeTopDialog() }
                 .transition(.opacity)
@@ -112,8 +110,6 @@ struct RootView: View {
                     UrlDialog(onClose: { model.urlDialog = nil }) { url in model.ingest([.url(url, fallback: nil)], at: at) }
                 } else if model.showKeys {
                     ShortcutsDialog { model.showKeys = false }
-                } else if model.showVersions {
-                    VersionsDialog()
                 } else if let offer = model.updateOffer {
                     UpdateDialog(offer: offer)
                 }

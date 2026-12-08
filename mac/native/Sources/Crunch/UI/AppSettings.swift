@@ -23,6 +23,8 @@ struct AppSettings: Equatable {
     var trashDays = 0              // 0 (never), 30, 90
     var sidebarEdge = "narrow"     // off | narrow | wide: the hover strip that brings the sidebar out
     var skippedVersion = ""
+    var accent = ""                // "" (Crunch blue) or #RRGGBB
+    var shortcuts = Shortcuts()
 
     static let gapPx: [String: Double] = ["tight": 8, "normal": 20, "loose": 44]
     static let sizeScale: [String: Double] = ["small": 0.65, "medium": 1, "large": 1.45]
@@ -53,6 +55,8 @@ struct AppSettings: Equatable {
         pasteAt = oneOf("pasteAt", ["cursor", "center"], d.pasteAt)
         preferOriginal = bool("preferOriginal", d.preferOriginal)
         textSize = oneOf("textSize", ["small", "medium", "large"], d.textSize)
+        if let c = raw["accent"] as? String, c.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil { accent = c }
+        shortcuts = Shortcuts(raw: raw)
         uiTheme = oneOf("uiTheme", ["auto", "light", "dark"], d.uiTheme)
         reduceMotion = oneOf("reduceMotion", ["system", "on"], d.reduceMotion)
         motionSpeed = oneOf("motionSpeed", ["snappy", "normal", "relaxed"], d.motionSpeed)
@@ -74,6 +78,7 @@ struct AppSettings: Equatable {
         c.sizeScale = Self.sizeScale[imageSize] ?? 1
         c.textSizePx = Self.textSizePx[textSize] ?? 24
         c.reduceMotion = reduceMotion == "on"
+        c.accent = accent
         return c
     }
 }

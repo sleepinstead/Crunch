@@ -32,7 +32,6 @@ struct RootView: View {
 
                 ToastsView().frame(width: g.size.width).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 74)
 
-                SettingsPanel(size: g.size)
                 TrashPanel(size: g.size)
 
                 popovers(in: g.size)
@@ -288,13 +287,25 @@ struct DialogField: NSViewRepresentable {
 struct ShortcutsDialog: View {
     let onClose: () -> Void
     @Environment(\.tone) private var t
-    static let rows: [(String, String)] = [
+    @EnvironmentObject var model: AppModel
+
+    /// The list, with the shortcuts as they are set now; a command without one is left out.
+    private var rows: [(String, String)] {
+        let s = model.settings.shortcuts
+        func spaced(_ id: String) -> String? { s.keys(ShortcutCommand[id]).first.map { k in (k.mods.symbols.map(String.init) + [String(k.label.dropFirst(k.mods.symbols.count))]).joined(separator: " ") } }
+        let boards = (1...9).map { "board\($0)" }
+        // "⌥ 1–9" while the nine are in a row; otherwise the first one that has a shortcut.
+        let board = boards.contains { s.isCustom(ShortcutCommand[$0]) } ? boards.lazy.compactMap(spaced).first : "⌥ 1–9"
+        let stack = [spaced("sendToBack"), spaced("bringToFront")].compactMap { $0 }
+        let list: [(String?, String)] = [
         ("⌘ V", "Paste image or link"), ("Drop", "Add files or web images"), ("Drag empty canvas", "Select area"),
-        ("Space + drag", "Pan"), ("Scroll", "Pan"), ("Pinch / ⌘ scroll", "Zoom"), ("⇧ 1", "Zoom to fit"), ("⇧ 0", "Zoom to 100%"),
+        ("Space + drag", "Pan"), ("Scroll", "Pan"), ("Pinch / ⌘ scroll", "Zoom"), (spaced("zoomToFit"), "Zoom to fit"), (spaced("actualSize"), "Zoom to 100%"),
         ("Double-click", "Focus an image"), ("⌥ drag", "Duplicate while moving"), ("Drag outside a corner", "Rotate (⇧ snaps 15°)"),
-        ("⇧ R", "Rotate 90°"), ("Tab", "Next layer (⇧ previous)"), ("T, then click", "Add text"), ("Double-click / ↵", "Edit text"), ("⌘ D", "Duplicate"),
-        ("[  ]", "Send back / bring front"), ("⌘ Z", "Undo"), ("⌘ ,", "Settings"), ("⌘ S", "Show or hide sidebar"), ("⌫", "Delete"), ("⌥ 1–9", "Switch project"),
-    ]
+        (spaced("rotate90"), "Rotate 90°"), ("Tab", "Next layer (⇧ previous)"), (spaced("addText").map { "\($0), then click" }, "Add text"), ("Double-click / ↵", "Edit text"), (spaced("duplicate"), "Duplicate"),
+        (stack.count == 2 ? stack.joined(separator: "  ") : nil, "Send back / bring front"), ("⌘ Z", "Undo"), (spaced("settings"), "Settings"), (spaced("toggleSidebar"), "Show or hide sidebar"), ("⌫", "Delete"), (board, "Switch project"),
+        ]
+        return list.compactMap { k, v in k.map { ($0, v) } }
+    }
     var body: some View {
         DialogBox {
             VStack(alignment: .leading, spacing: 0) {
@@ -304,7 +315,7 @@ struct ShortcutsDialog: View {
                     IconButton(icon: "X", action: onClose)
                 }
                 VStack(spacing: 0) {
-                    ForEach(Array(Self.rows.enumerated()), id: \.offset) { i, r in
+                    ForEach(Array(rows.enumerated()), id: \.offset) { i, r in
                         VStack(spacing: 0) {
                             if i > 0 { Rectangle().fill(t.border).frame(height: 1) }
                             HStack {

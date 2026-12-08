@@ -6,7 +6,10 @@ import SwiftUI
 struct Tone: Equatable {
     let dark: Bool
     let surface, surfaceSunk, surfaceHover, border, borderStrong: Color
-    let text, text2, text3, primary, primaryText, accent, accentSoft, danger: Color
+    let text, text2, text3, primary, primaryText, danger: Color
+    private(set) var accent, accentSoft: Color
+    /// Marks and text on the accent.
+    private(set) var accentText = Color.white
 
     static let light = Tone(
         dark: false,
@@ -14,7 +17,7 @@ struct Tone: Equatable {
         border: .hex(0xE9E9E7), borderStrong: .hex(0xDCDCD9),
         text: .hex(0x191919), text2: .hex(0x5F5F5C), text3: .hex(0x767672),
         primary: .hex(0x171717), primaryText: .hex(0xFFFFFF),
-        accent: .hex(0x2383E2), accentSoft: .hex(0x2383E2, 0.08), danger: .hex(0xDC2626))
+        danger: .hex(0xDC2626), accent: .hex(0x2383E2), accentSoft: .hex(0x2383E2, 0.08))
 
     static let dark = Tone(
         dark: true,
@@ -22,9 +25,18 @@ struct Tone: Equatable {
         border: .hex(0x363634), borderStrong: .hex(0x454543),
         text: .hex(0xEDEDEC), text2: .hex(0xB4B4B0), text3: .hex(0x9A9A96),
         primary: .hex(0xF2F2F1), primaryText: .hex(0x161616),
-        accent: .hex(0x4A9FF0), accentSoft: .hex(0x4A9FF0, 0.14), danger: .hex(0xF87171))
+        danger: .hex(0xF87171), accent: .hex(0x4A9FF0), accentSoft: .hex(0x4A9FF0, 0.14))
 
-    static func of(dark: Bool) -> Tone { dark ? .dark : .light }
+    /// The tone with the chosen accent colour ("" is Crunch blue).
+    static func of(dark: Bool, accent hex: String) -> Tone {
+        var t: Tone = dark ? .dark : .light
+        guard !hex.isEmpty else { return t }
+        let c = Colors.accent(hex, dark: dark)
+        t.accent = Color(.sRGB, red: c.0, green: c.1, blue: c.2)
+        t.accentSoft = t.accent.opacity(dark ? 0.14 : 0.08)
+        t.accentText = Colors.wantsBlack(on: c) ? .black : .white
+        return t
+    }
 }
 
 extension Color {

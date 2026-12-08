@@ -1,7 +1,28 @@
 import AppKit
 
-/// The menu bar. Commands with ⌘ live here; keys without it are in UI/Keys.swift.
+/// The menu bar. Shortcuts with ⌘ show here; the rest are handled in UI/Keys.swift.
+@MainActor
 enum AppMenu {
+    private static var items: [String: NSMenuItem] = [:]
+
+    /// Show the current shortcuts in the menus.
+    static func apply(_ shortcuts: Shortcuts) {
+        // Two items must never hold the same key, even for a moment: clear them all first.
+        for i in items.values { i.keyEquivalent = "" }
+        for (id, i) in items {
+            let c = ShortcutCommand[id]
+            guard let k = shortcuts.menuKey(c), let key = k.menuKey else { continue }
+            i.allowsAutomaticKeyEquivalentLocalization = !shortcuts.isCustom(c)
+            i.keyEquivalent = key
+            i.keyEquivalentModifierMask = k.mods.flags
+        }
+    }
+
+    /// Whether this press is a menu item's.
+    static func handles(_ c: ShortcutCommand, _ key: KeyCombo, _ shortcuts: Shortcuts) -> Bool {
+        items[c.id] != nil && shortcuts.menuKey(c) == key
+    }
+
     static func build(target: AppDelegate) -> NSMenu {
         let main = NSMenu()
 
@@ -21,6 +42,13 @@ enum AppMenu {
             i.target = t
             return i
         }
+        /// A command whose shortcut people can change: `apply` fills it in.
+        func command(_ id: String, _ title: String, _ action: Selector) -> NSMenuItem {
+            let i = item(title, action)
+            i.representedObject = ShortcutCommand[id]
+            items[id] = i
+            return i
+        }
         let sep = { NSMenuItem.separator() }
         typealias A = AppDelegate
 
@@ -31,9 +59,9 @@ enum AppMenu {
 
         submenu("Crunch", [
             item("About Crunch", #selector(A.showAbout(_:))),
-            item("Check for Updates…", #selector(A.checkForUpdates(_:))),
+            command("checkUpdates", "Check for Updates…", #selector(A.checkForUpdates(_:))),
             sep(),
-            item("Settings…", #selector(A.openSettings(_:)), ","),
+            command("settings", "Settings…", #selector(A.openSettings(_:))),
             sep(),
             servicesItem,
             sep(),
@@ -44,15 +72,15 @@ enum AppMenu {
             item("Quit Crunch", #selector(NSApplication.terminate(_:)), "q", to: nil),
         ])
         submenu("File", [
-            item("New Board", #selector(A.newBoard(_:)), "n"),
-            item("Add Images…", #selector(A.addImages(_:)), "o"),
-            item("Add Image from URL…", #selector(A.addFromURL(_:)), "u", [.command, .shift]),
+            command("newBoard", "New Board", #selector(A.newBoard(_:))),
+            command("addImages", "Add Images…", #selector(A.addImages(_:))),
+            command("addFromURL", "Add Image from URL…", #selector(A.addFromURL(_:))),
             sep(),
-            item("Export Library…", #selector(A.exportLibrary(_:)), "e", [.command, .shift]),
-            item("Import Backup…", #selector(A.importBackup(_:))),
-            item("Import Library Folder…", #selector(A.importFolder(_:))),
+            command("exportLibrary", "Export Library…", #selector(A.exportLibrary(_:))),
+            command("importBackup", "Import Backup…", #selector(A.importBackup(_:))),
+            command("importFolder", "Import Library Folder…", #selector(A.importFolder(_:))),
             sep(),
-            item("Show Library in Finder", #selector(A.revealLibrary(_:))),
+            command("revealLibrary", "Show Library in Finder", #selector(A.revealLibrary(_:))),
             sep(),
             item("Close Window", #selector(NSWindow.performClose(_:)), "w", to: nil),
         ])
@@ -63,33 +91,33 @@ enum AppMenu {
             item("Cut", #selector(NSText.cut(_:)), "x", to: nil),
             item("Copy", #selector(NSText.copy(_:)), "c", to: nil),
             item("Paste", #selector(NSText.paste(_:)), "v", to: nil),
-            item("Duplicate", #selector(A.duplicateLayers(_:)), "d"),
+            command("duplicate", "Duplicate", #selector(A.duplicateLayers(_:))),
             item("Delete", #selector(NSText.delete(_:)), to: nil),
             sep(),
             item("Select All", #selector(NSText.selectAll(_:)), "a", to: nil),
         ])
         submenu("Arrange", [
-            item("Add Text", #selector(A.addText(_:))),
+            command("addText", "Add Text", #selector(A.addText(_:))),
             sep(),
-            item("Group", #selector(A.groupLayers(_:)), "g"),
-            item("Ungroup", #selector(A.ungroupLayers(_:)), "g", [.command, .shift]),
+            command("group", "Group", #selector(A.groupLayers(_:))),
+            command("ungroup", "Ungroup", #selector(A.ungroupLayers(_:))),
             sep(),
-            item("Bring to Front", #selector(A.bringToFront(_:))),
-            item("Send to Back", #selector(A.sendToBack(_:))),
-            item("Rotate 90°", #selector(A.rotate90(_:))),
+            command("bringToFront", "Bring to Front", #selector(A.bringToFront(_:))),
+            command("sendToBack", "Send to Back", #selector(A.sendToBack(_:))),
+            command("rotate90", "Rotate 90°", #selector(A.rotate90(_:))),
             sep(),
-            item("Lock or Unlock", #selector(A.toggleLock(_:)), "l", [.command, .shift]),
-            item("Hide or Show", #selector(A.toggleHide(_:)), "h", [.command, .shift]),
+            command("lock", "Lock or Unlock", #selector(A.toggleLock(_:))),
+            command("hide", "Hide or Show", #selector(A.toggleHide(_:))),
         ])
         submenu("View", [
-            item("Toggle Sidebar", #selector(A.toggleSidebar(_:)), "s"),
+            command("toggleSidebar", "Toggle Sidebar", #selector(A.toggleSidebar(_:))),
             sep(),
-            item("Zoom In", #selector(A.zoomIn(_:)), "="),
-            item("Zoom Out", #selector(A.zoomOut(_:)), "-"),
-            item("Actual Size", #selector(A.actualSize(_:)), "0"),
-            item("Zoom to Fit", #selector(A.zoomToFit(_:))),
+            command("zoomIn", "Zoom In", #selector(A.zoomIn(_:))),
+            command("zoomOut", "Zoom Out", #selector(A.zoomOut(_:))),
+            command("actualSize", "Actual Size", #selector(A.actualSize(_:))),
+            command("zoomToFit", "Zoom to Fit", #selector(A.zoomToFit(_:))),
             sep(),
-            item("Recently Deleted", #selector(A.showTrash(_:))),
+            command("recentlyDeleted", "Recently Deleted", #selector(A.showTrash(_:))),
             sep(),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control], to: nil),
         ])
@@ -101,12 +129,13 @@ enum AppMenu {
         ])
         NSApp.windowsMenu = window
         let help = submenu("Help", [
-            item("Welcome Tour", #selector(A.showTour(_:))),
-            item("Keyboard Shortcuts", #selector(A.showShortcuts(_:))),
+            command("welcomeTour", "Welcome Tour", #selector(A.showTour(_:))),
+            command("shortcuts", "Keyboard Shortcuts", #selector(A.showShortcuts(_:))),
             .separator(),
-            item("Contact Crunch…", #selector(A.contact(_:))),
+            command("contact", "Contact Crunch…", #selector(A.contact(_:))),
         ])
         NSApp.helpMenu = help
+        apply(Shortcuts())
         return main
     }
 }

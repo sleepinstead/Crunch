@@ -2,7 +2,7 @@
 
 The native Mac app, all Swift (`native/`): AppKit for the window, the menus and the canvas (Core
 Animation, `native/Sources/Crunch/Canvas`), SwiftUI for the interface over it
-(`native/Sources/Crunch/UI`: dock, sidebar, Settings, Recently deleted, dialogs, menus, tooltips,
+(`native/Sources/Crunch/UI`: dock, sidebar, Recently deleted, dialogs, menus, tooltips,
 the tour). The library is Rust (`core/`), linked into the app as a static library. There is no web
 view and **no Node in the app**; Node is only used to run the API tests.
 
@@ -112,6 +112,10 @@ npm test
   (double-click follows System Settings › Desktop & Dock).
 - Resting the pointer on the window's left edge (or the top-left corner) brings the sidebar out;
   it slides away when the pointer leaves, and a click inside keeps it open.
+- Settings is a window of its own (`native/Sources/Crunch/Settings`), with native controls, following
+  the Mac's light or dark mode. Every command's keyboard shortcut can be changed there
+  (`UI/Shortcuts.swift`); the ones below are the defaults. Escape, Tab, Return, the arrows, Space and
+  the Mac's own (Quit, Copy, Undo…) stay fixed. The accent color can be changed too.
 - Menus: Crunch (Check for Updates…, Settings… ⌘,), File (New Board ⌘N, Add Images… ⌘O, Add Image
   from URL… ⇧⌘U, Export Library… ⇧⌘E, Import Backup…, Import Library Folder…, Show Library in
   Finder), Edit (Undo, Redo, Copy, Paste, Duplicate ⌘D, Delete, Select All), Arrange (Add Text,

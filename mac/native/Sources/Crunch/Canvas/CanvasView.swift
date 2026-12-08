@@ -121,6 +121,7 @@ final class CanvasView: NSView {
         let switched = new.id != board?.id
         let looks = switched || new.bgColor != board?.bgColor || new.pattern != board?.pattern || new.density != board?.density
         let settingsChanged = newSettings != settings
+        let recolored = newSettings.accent != settings.accent
         if switched {
             finishEdit()
             flushView()
@@ -134,8 +135,8 @@ final class CanvasView: NSView {
             backgroundLayer.backgroundColor = Colors.cg(new.bgColor)
             CATransaction.commit()
             pattern.configure(pattern: new.pattern, bgHex: new.bgColor, density: new.density)
-            overlay.setTone(dark: dark)
         }
+        if looks || recolored { overlay.setTone(dark: dark, accent: newSettings.accent) }
         if switched {
             animation?.invalidate()
             smartBack = nil

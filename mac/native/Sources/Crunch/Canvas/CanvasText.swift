@@ -88,7 +88,7 @@ extension CanvasView: NSTextViewDelegate {
     private func beginEditor(_ it: CanvasItem, isNew: Bool, before: CanvasItem?) {
         let ed = TextEditor(itemId: it.id, isNew: isNew, before: before)
         ed.delegate = self
-        ed.insertionPointColor = NSColor(cgColor: OverlayLayer.Tone.of(dark: dark).accent) ?? .controlAccentColor
+        ed.insertionPointColor = NSColor(cgColor: OverlayLayer.Tone.of(dark: dark, accent: settings.accent).accent) ?? .controlAccentColor
         ed.onEscape = { [weak self] in self?.finishEdit() }
         ed.string = it.text ?? ""
         editor = ed
@@ -112,7 +112,7 @@ extension CanvasView: NSTextViewDelegate {
         let attrs: [NSAttributedString.Key: Any] = [.font: font, .foregroundColor: color, .kern: -0.01 * size, .paragraphStyle: para, .baselineOffset: halfLeading]
         ed.typingAttributes = attrs
         ed.textStorage?.setAttributes(attrs, range: NSRange(location: 0, length: (ed.string as NSString).length))
-        ed.selectedTextAttributes = [.backgroundColor: NSColor(cgColor: OverlayLayer.Tone.of(dark: dark).accent)?.withAlphaComponent(0.25) ?? .selectedTextBackgroundColor]
+        ed.selectedTextAttributes = [.backgroundColor: NSColor(cgColor: OverlayLayer.Tone.of(dark: dark, accent: settings.accent).accent)?.withAlphaComponent(0.25) ?? .selectedTextBackgroundColor]
     }
 
     private var editorZoom: Double { get { objc_getAssociatedObject(self, &editorZoomKey) as? Double ?? 0 } set { objc_setAssociatedObject(self, &editorZoomKey, newValue, .OBJC_ASSOCIATION_RETAIN) } }

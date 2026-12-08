@@ -106,6 +106,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
         Tips.shared.hide()
     }
     func windowWillClose(_ notification: Notification) {
+        (NSApp.delegate as? AppDelegate)?.mainWindowWillClose()
         canvas.flushAll()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }

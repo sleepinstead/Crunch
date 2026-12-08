@@ -6,6 +6,8 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var window: MainWindow?
     let updater = Updater()
+    private(set) var settings: SettingsWindow?
+    private var closing = false
     /// .crunch files opened before the window was ready.
     private var pendingImports: [URL] = []
 
@@ -56,7 +58,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { true }
+    /// Closing Crunch's window quits. Closing Settings doesn't, even with Crunch minimized.
+    func applicationShouldTerminateAfterLastWindowClosed(_ sender: NSApplication) -> Bool { closing || window == nil }
+
+    /// Crunch's window is closing: Settings goes with it.
+    func mainWindowWillClose() {
+        closing = true
+        settings?.window.close()
+    }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
         // Clicking the Dock icon: bring the window back the way macOS does it. Ordering a
@@ -90,6 +99,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let model, let action = item.action else { return false }
+        // In Settings, commands for the board wait until Crunch's own window is in front.
+        if let s = settings?.window, s.isKeyWindow {
+            let anywhere: [Selector] = [#selector(showAbout(_:)), #selector(checkForUpdates(_:)), #selector(openSettings(_:)), #selector(revealLibrary(_:)), #selector(contact(_:))]
+            return anywhere.contains(action)
+        }
         if item.action == #selector(toggleSidebar(_:)) { item.title = model.sidebarOpen ? "Hide Sidebar" : "Show Sidebar" }
         // Board commands wait while a field is being edited (⌘D or ⌘G in a rename field).
         let boardOnly: [Selector] = [#selector(groupLayers(_:)), #selector(ungroupLayers(_:)), #selector(toggleLock(_:)), #selector(toggleHide(_:)),
@@ -104,7 +118,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         ])
     }
 
-    @objc func openSettings(_ sender: Any?) { model?.toggle(panel: "settings") }
+    @objc func openSettings(_ sender: Any?) { showSettings(nil) }
+
+    /// Open the Settings window, or bring it forward.
+    func showSettings(_ page: SettingsPage?) {
+        guard let model else { return }
+        if let settings {
+            if let page { settings.nav.go(page) }
+        } else {
+            settings = SettingsWindow(model: model, page: page) { [weak self] in self?.settings = nil }
+        }
+        settings?.show()
+    }
     @objc func showTrash(_ sender: Any?) { model?.toggle(panel: "trash") }
 
     @objc func checkForUpdates(_ sender: Any?) {
@@ -115,11 +140,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 case .success(let v):
                     if let info = v as? [String: Any], let version = info["version"] as? String {
                         model.panel = nil
+                        model.showMain()
                         model.updateOffer = UpdateOffer(version: version, current: self.updater.current, notes: info["notes"] as? String ?? "")
                     } else {
+                        model.showMain()
                         model.toast("You have the newest version of Crunch.")
                     }
-                case .failure(let e): model.toast(e.message, error: true)
+                case .failure(let e):
+                    model.showMain()
+                    model.toast(e.message, error: true)
                 }
             }
         }

@@ -35,7 +35,8 @@ struct CanvasSettings: Equatable {
     var sizeScale = 1.0
     var textSizePx = 24.0
     var reduceMotion = false
-
+    /// The accent colour: "" (Crunch blue) or #RRGGBB.
+    var accent = ""
 }
 
 /// A layer on the board: every field the library stores for it, so it saves back unchanged.
@@ -98,6 +99,28 @@ enum Colors {
         let (r, g, b) = rgb(hex) ?? (0.97, 0.97, 0.96)
         return CGColor(srgbRed: r, green: g, blue: b, alpha: alpha)
     }
+
+    private static func luminance(_ r: Double, _ g: Double, _ b: Double) -> Double {
+        func lin(_ s: Double) -> Double { s <= 0.03928 ? s / 12.92 : pow((s + 0.055) / 1.055, 2.4) }
+        return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
+    }
+
+    /// Settings › Accent color, as used on a light or dark interface. A colour too close to the
+    /// background to be seen on it (white on white) is darkened or lightened until it can be.
+    static func accent(_ hex: String, dark: Bool) -> (Double, Double, Double) {
+        guard var (r, g, b) = rgb(hex) else { return rgb(dark ? "#4A9FF0" : "#2383E2")! }
+        let back = dark ? luminance(0x23 / 255.0, 0x23 / 255.0, 0x22 / 255.0) : 1
+        for _ in 0..<40 {
+            let l = luminance(r, g, b)
+            if (max(l, back) + 0.05) / (min(l, back) + 0.05) >= 2 { break }
+            let to = dark ? 1.0 : 0.0
+            r += (to - r) * 0.05; g += (to - g) * 0.05; b += (to - b) * 0.05
+        }
+        return (r, g, b)
+    }
+
+    /// Whether text or a mark on this colour should be black rather than white.
+    static func wantsBlack(on c: (Double, Double, Double)) -> Bool { luminance(c.0, c.1, c.2) > 0.4 }
 
     /// Dark enough for light text and patterns.
     static func isDark(_ hex: String) -> Bool {

@@ -21,10 +21,10 @@ enum Menus {
             MenuEntry(label: "Paste", icon: "ClipboardPaste", shortcut: "⌘V") { model.paste(at: at) },
             MenuEntry(label: "Upload images…", icon: "Upload") { model.chooseUpload(at: at) },
             MenuEntry(label: "Add from URL…", icon: "Link2") { model.urlDialog = at },
-            MenuEntry(label: "Add text", icon: "Type", shortcut: "T") { model.cmd("createText", ["wx": m.world.x, "wy": m.world.y]) },
+            MenuEntry(label: "Add text", icon: "Type", shortcut: model.key("addText")) { model.cmd("createText", ["wx": m.world.x, "wy": m.world.y]) },
             .sep,
             MenuEntry(label: "Select all", icon: "MousePointer2", shortcut: "⌘A", disabled: model.items.isEmpty) { model.cmd("selectAll") },
-            MenuEntry(label: "Zoom to fit", icon: "Maximize", shortcut: "⇧1") { model.cmd("zoomToFit") },
+            MenuEntry(label: "Zoom to fit", icon: "Maximize", shortcut: model.key("zoomToFit")) { model.cmd("zoomToFit") },
         ]
     }
 
@@ -33,19 +33,19 @@ enum Menus {
         let one = sel.count == 1 ? sel[0] : nil
         let units = Set(sel.map { $0.groupId?.isEmpty == false ? $0.groupId! : $0.id }).count
         var out: [MenuEntry] = [
-            MenuEntry(label: "Bring to front", icon: "ArrowUpToLine", shortcut: "]") { model.cmd("restack", ["where": "front"]) },
-            MenuEntry(label: "Send to back", icon: "ArrowDownToLine", shortcut: "[") { model.cmd("restack", ["where": "back"]) },
+            MenuEntry(label: "Bring to front", icon: "ArrowUpToLine", shortcut: model.key("bringToFront")) { model.cmd("restack", ["where": "front"]) },
+            MenuEntry(label: "Send to back", icon: "ArrowDownToLine", shortcut: model.key("sendToBack")) { model.cmd("restack", ["where": "back"]) },
             .sep,
         ]
-        if sel.contains(where: { $0.groupId?.isEmpty == false }) { out.append(MenuEntry(label: "Ungroup", icon: "Ungroup", shortcut: "⇧⌘G") { model.cmd("ungroup") }) }
-        if units > 1 { out.append(MenuEntry(label: "Group", icon: "Group", shortcut: "⌘G") { model.cmd("group") }) }
+        if sel.contains(where: { $0.groupId?.isEmpty == false }) { out.append(MenuEntry(label: "Ungroup", icon: "Ungroup", shortcut: model.key("ungroup")) { model.cmd("ungroup") }) }
+        if units > 1 { out.append(MenuEntry(label: "Group", icon: "Group", shortcut: model.key("group")) { model.cmd("group") }) }
         out.append(.sep)
-        out.append(MenuEntry(label: "Rotate 90°", icon: "RotateCw", shortcut: "⇧R") { model.cmd("rotate", ["by": 90.0]) })
+        out.append(MenuEntry(label: "Rotate 90°", icon: "RotateCw", shortcut: model.key("rotate90")) { model.cmd("rotate", ["by": 90.0]) })
         if sel.contains(where: { $0.degrees != 0 }) { out.append(MenuEntry(label: "Reset rotation", icon: "RotateCcw") { model.cmd("rotate") }) }
         out.append(.sep)
         if let one, one.isText { out.append(MenuEntry(label: "Edit text", icon: "Type", shortcut: "↵") { model.cmd("editText") }) }
         if sel.contains(where: { !$0.isText }) { out.append(MenuEntry(label: "Copy", icon: "Copy", shortcut: "⌘C") { model.copySelection() }) }
-        out.append(MenuEntry(label: "Duplicate", icon: "CopyPlus", shortcut: "⌘D") { model.cmd("duplicate") })
+        out.append(MenuEntry(label: "Duplicate", icon: "CopyPlus", shortcut: model.key("duplicate")) { model.cmd("duplicate") })
         if let one, !one.isText {
             out.append(.sep)
             out.append(MenuEntry(label: "Open image", icon: "Image") { model.openImage(one) })
@@ -61,9 +61,9 @@ enum Menus {
     private static func tab(_ m: ContextMenuState, _ model: AppModel) -> [MenuEntry] {
         guard let id = m.projectId, let p = model.projects.first(where: { $0.id == id }) else { return [] }
         return [
-            MenuEntry(label: "Rename", icon: "Pencil", shortcut: "F2") { model.renameId = id },
-            MenuEntry(label: "Move left", icon: "ChevronLeft", shortcut: "⌥←", disabled: model.projects.first?.id == id) { model.shift(board: id, by: -1) },
-            MenuEntry(label: "Move right", icon: "ChevronRight", shortcut: "⌥→", disabled: model.projects.last?.id == id) { model.shift(board: id, by: 1) },
+            MenuEntry(label: "Rename", icon: "Pencil", shortcut: model.key("renameBoard")) { model.renameId = id },
+            MenuEntry(label: "Move left", icon: "ChevronLeft", shortcut: model.key("boardLeft"), disabled: model.projects.first?.id == id) { model.shift(board: id, by: -1) },
+            MenuEntry(label: "Move right", icon: "ChevronRight", shortcut: model.key("boardRight"), disabled: model.projects.last?.id == id) { model.shift(board: id, by: 1) },
             .sep,
             MenuEntry(label: "Delete board", icon: "Trash2", danger: true) { model.confirmDelete = p },
         ]
@@ -79,15 +79,15 @@ enum Menus {
             MenuEntry(label: "Zoom to", icon: "Focus") { model.cmd("focus", ["ids": m.layerIds]) },
             .sep,
         ]
-        if sel.contains(where: { $0.groupId?.isEmpty == false }) { out.append(MenuEntry(label: "Ungroup", icon: "Ungroup", shortcut: "⇧⌘G") { model.cmd("ungroup") }) }
-        if units > 1 { out.append(MenuEntry(label: "Group", icon: "Group", shortcut: "⌘G") { model.cmd("group") }) }
+        if sel.contains(where: { $0.groupId?.isEmpty == false }) { out.append(MenuEntry(label: "Ungroup", icon: "Ungroup", shortcut: model.key("ungroup")) { model.cmd("ungroup") }) }
+        if units > 1 { out.append(MenuEntry(label: "Group", icon: "Group", shortcut: model.key("group")) { model.cmd("group") }) }
         out += [
-            MenuEntry(label: locked ? "Unlock" : "Lock", icon: locked ? "LockOpen" : "Lock", shortcut: "⇧⌘L") { model.cmd("toggleFlag", ["ids": m.layerIds, "flag": "locked"]) },
-            MenuEntry(label: hidden ? "Show" : "Hide", icon: hidden ? "Eye" : "EyeOff", shortcut: "⇧⌘H") { model.cmd("toggleFlag", ["ids": m.layerIds, "flag": "hidden"]) },
+            MenuEntry(label: locked ? "Unlock" : "Lock", icon: locked ? "LockOpen" : "Lock", shortcut: model.key("lock")) { model.cmd("toggleFlag", ["ids": m.layerIds, "flag": "locked"]) },
+            MenuEntry(label: hidden ? "Show" : "Hide", icon: hidden ? "Eye" : "EyeOff", shortcut: model.key("hide")) { model.cmd("toggleFlag", ["ids": m.layerIds, "flag": "hidden"]) },
             .sep,
-            MenuEntry(label: "Bring to front", icon: "BringToFront", shortcut: "]") { model.cmd("restack", ["where": "front"]) },
-            MenuEntry(label: "Send to back", icon: "SendToBack", shortcut: "[") { model.cmd("restack", ["where": "back"]) },
-            MenuEntry(label: "Duplicate", icon: "CopyPlus", shortcut: "⌘D") { model.cmd("duplicate") },
+            MenuEntry(label: "Bring to front", icon: "BringToFront", shortcut: model.key("bringToFront")) { model.cmd("restack", ["where": "front"]) },
+            MenuEntry(label: "Send to back", icon: "SendToBack", shortcut: model.key("sendToBack")) { model.cmd("restack", ["where": "back"]) },
+            MenuEntry(label: "Duplicate", icon: "CopyPlus", shortcut: model.key("duplicate")) { model.cmd("duplicate") },
             .sep,
             MenuEntry(label: "Delete", icon: "Trash2", shortcut: "⌫", danger: true) { model.cmd("delete") },
         ]

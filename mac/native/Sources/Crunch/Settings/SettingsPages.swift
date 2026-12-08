@@ -1,0 +1,406 @@
+import AppKit
+import SwiftUI
+
+// The Settings window's pages: native controls, with a coloured icon on every row.
+
+/// A row's icon: a white symbol on a coloured tile.
+struct SettingsIcon: View {
+    let symbol: String
+    let color: Color
+    var body: some View {
+        RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+            .fill(color.gradient)
+            .frame(width: 22, height: 22)
+            .overlay(Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white))
+            .accessibilityHidden(true)
+    }
+}
+
+/// A row's icon, name and, when it needs one, a line of explanation.
+struct SettingsLabel: View {
+    let title: String
+    var text: String?
+    let symbol: String
+    let color: Color
+
+    init(_ title: String, _ text: String? = nil, _ symbol: String, _ color: Color) {
+        self.title = title
+        self.text = text
+        self.symbol = symbol
+        self.color = color
+    }
+
+    var body: some View {
+        HStack(spacing: 9) {
+            SettingsIcon(symbol: symbol, color: color)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title)
+                if let text { Text(text).font(.subheadline).foregroundStyle(.secondary) }
+            }
+        }
+    }
+}
+
+private extension AppModel {
+    /// A setting, as a control's value. Changing it saves it.
+    func bind<T>(_ path: WritableKeyPath<AppSettings, T>, _ key: String) -> Binding<T> {
+        Binding(get: { self.settings[keyPath: path] }, set: { v in self.change([key: v]) { $0[keyPath: path] = v } })
+    }
+}
+
+/// A row: its label on the left, its control on the right, centred on each other.
+private struct SettingsRow<Control: View>: View {
+    let label: SettingsLabel
+    /// The control says the row's name itself (VoiceOver would hear it twice).
+    var named = false
+    @ViewBuilder let control: () -> Control
+    var body: some View {
+        HStack(spacing: 12) {
+            label.accessibilityHidden(named)
+            Spacer(minLength: 0)
+            control().fixedSize()
+        }
+    }
+}
+
+private struct Choice<T: Hashable>: View {
+    let label: SettingsLabel
+    let value: Binding<T>
+    let options: [(T, String)]
+    var body: some View {
+        SettingsRow(label: label, named: true) {
+            Picker(label.title, selection: value) { ForEach(options, id: \.0) { Text($0.1).tag($0.0) } }
+                .labelsHidden().pickerStyle(.menu).accessibilityHint(label.text ?? "")
+        }
+    }
+}
+
+private struct Check: View {
+    let label: SettingsLabel
+    let value: Binding<Bool>
+    var body: some View {
+        SettingsRow(label: label, named: true) { Toggle(label.title, isOn: value).labelsHidden().toggleStyle(.switch).accessibilityHint(label.text ?? "") }
+    }
+}
+
+private struct SettingsForm<Content: View>: View {
+    @ViewBuilder let content: () -> Content
+    var body: some View { Form(content: content).formStyle(.grouped) }
+}
+
+// MARK: General
+
+struct GeneralPage: View {
+    @EnvironmentObject var model: AppModel
+    @State private var status: String?
+    @State private var checking = false
+
+    var body: some View {
+        SettingsForm {
+            Section("Updates") {
+                SettingsRow(label: SettingsLabel("Crunch \(model.updater.current)", checking ? "Checking…" : status ?? "Checks GitHub when Crunch opens.", "arrow.down.circle.fill", .blue)) {
+                    Button("Check for Updates", action: check).disabled(checking)
+                }
+            }
+            Section("Interface") {
+                Check(label: SettingsLabel("Show logo", nil, "c.circle.fill", .gray), value: model.bind(\.showName, "showName"))
+                Check(label: SettingsLabel("Fade dock while dragging", nil, "dock.rectangle", .indigo), value: model.bind(\.fadeDock, "fadeDock"))
+                Choice(label: SettingsLabel("Show sidebar on hover", "From the window’s left edge.", "sidebar.left", .hex(0x2AA5B5)),
+                       value: model.bind(\.sidebarEdge, "sidebarEdge"), options: [("off", "Off"), ("narrow", "At the Edge"), ("wide", "Near the Edge")])
+            }
+            Section("Help") {
+                SettingsRow(label: SettingsLabel("Welcome tour", "Pasting, snapping, groups and boards.", "sparkles", .orange)) {
+                    Button("Show Tour") { model.showMain(); model.panel = nil; model.tour = true }
+                }
+                SettingsRow(label: SettingsLabel("Contact", "Ask, report a bug or share an idea.", "envelope.fill", .green)) {
+                    Button("Contact Crunch") { openContact() }
+                }
+            }
+        }
+    }
+
+    private func check() {
+        checking = true
+        status = nil
+        model.updater.handle("update_check", args: [:]) { result in
+            DispatchQueue.main.async {
+                checking = false
+                switch result {
+                case .success(let v):
+                    if let info = v as? [String: Any], let version = info["version"] as? String {
+                        // The update dialog is in Crunch's own window.
+                        model.panel = nil
+                        model.updateOffer = UpdateOffer(version: version, current: model.updater.current, notes: info["notes"] as? String ?? "")
+                        model.showMain()
+                    } else { status = "You have the newest version." }
+                case .failure(let e): status = e.message
+                }
+            }
+        }
+    }
+}
+
+// MARK: Appearance
+
+struct AppearancePage: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        SettingsForm {
+            Section {
+                HStack(alignment: .top) {
+                    SettingsLabel("Theme", "Auto follows the board’s color.", "circle.lefthalf.filled", .indigo)
+                    Spacer(minLength: 16)
+                    ThemePicker(value: model.bind(\.uiTheme, "uiTheme"), accent: model.settings.accent)
+                }
+                .padding(.vertical, 4)
+                SettingsRow(label: SettingsLabel("Accent color", nil, "paintpalette.fill", .pink)) {
+                    AccentPicker()
+                }
+            }
+            Section("Motion") {
+                Choice(label: SettingsLabel("Animation speed", nil, "hare.fill", .orange),
+                       value: model.bind(\.motionSpeed, "motionSpeed"), options: [("snappy", "Snappy"), ("normal", "Normal"), ("relaxed", "Relaxed")])
+                Choice(label: SettingsLabel("Reduce motion", nil, "wind", .hex(0x3B9FD8)),
+                       value: model.bind(\.reduceMotion, "reduceMotion"), options: [("system", "Same as Mac"), ("on", "Always")])
+            }
+        }
+    }
+}
+
+/// Auto, Light and Dark, as small pictures of Crunch.
+private struct ThemePicker: View {
+    @Binding var value: String
+    let accent: String
+    private static let options = [("auto", "Auto"), ("light", "Light"), ("dark", "Dark")]
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            ForEach(Self.options, id: \.0) { id, name in
+                let on = value == id
+                Button { value = id } label: {
+                    VStack(spacing: 7) {
+                        picture(id)
+                            .frame(width: 76, height: 50)
+                            .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
+                            .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.primary.opacity(0.14), lineWidth: 0.5))
+                            .padding(4)
+                            .overlay(Ring(on: on, hex: accent))
+                        Text(name).font(.system(size: 11, weight: on ? .semibold : .regular)).foregroundStyle(on ? .primary : .secondary)
+                    }
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(name)
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Theme")
+    }
+
+    @ViewBuilder private func picture(_ id: String) -> some View {
+        switch id {
+        case "light": MiniCrunch(dark: false, accent: accent)
+        case "dark": MiniCrunch(dark: true, accent: accent)
+        default:
+            MiniCrunch(dark: false, accent: accent)
+                .overlay(MiniCrunch(dark: true, accent: accent).mask(Rectangle().padding(.leading, 38)))
+        }
+    }
+
+    private struct Ring: View {
+        let on: Bool
+        let hex: String
+        @Environment(\.colorScheme) private var scheme
+        var body: some View {
+            RoundedRectangle(cornerRadius: 10.5, style: .continuous).strokeBorder(Tone.of(dark: scheme == .dark, accent: hex).accent, lineWidth: 3).opacity(on ? 1 : 0)
+        }
+    }
+}
+
+/// Crunch's window in miniature: dotted canvas, sidebar, dock and a selected image.
+private struct MiniCrunch: View {
+    let dark: Bool
+    let accent: String
+
+    var body: some View {
+        let t = Tone.of(dark: dark, accent: accent)
+        Canvas { g, size in
+            func box(_ x: CGFloat, _ y: CGFloat, _ w: CGFloat, _ h: CGFloat, _ r: CGFloat = 0) -> Path { Path(roundedRect: CGRect(x: x, y: y, width: w, height: h), cornerRadius: r) }
+            g.fill(box(0, 0, size.width, size.height), with: .color(dark ? .hex(0x191919) : .hex(0xF4F4F3)))
+            for x in stride(from: 4, through: size.width, by: 6) {
+                for y in stride(from: 4, through: size.height, by: 6) {
+                    g.fill(Path(ellipseIn: CGRect(x: x, y: y, width: 0.9, height: 0.9)), with: .color(dark ? .white.opacity(0.16) : .black.opacity(0.16)))
+                }
+            }
+            // Sidebar
+            g.fill(box(4, 4, 22, 42, 4), with: .color(t.surface))
+            g.stroke(box(4, 4, 22, 42, 4), with: .color(t.border), lineWidth: 0.5)
+            for (i, c) in [Color.hex(0xFF5F57), .hex(0xFEBC2E), .hex(0x28C840)].enumerated() {
+                g.fill(Path(ellipseIn: CGRect(x: 7 + CGFloat(i) * 4, y: 7.5, width: 2.6, height: 2.6)), with: .color(c))
+            }
+            g.fill(box(6.5, 14, 17, 6, 2), with: .color(t.accent.opacity(dark ? 0.35 : 0.2)))
+            for (i, w) in [11.0, 8.0, 12.0].enumerated() { g.fill(box(8.5, 16 + CGFloat(i) * 7, w, 2, 1), with: .color(t.text.opacity(i == 0 ? 0.6 : 0.22))) }
+            // Two images, one selected
+            g.fill(box(34, 8, 14, 18, 1), with: .color(.hex(0xE8603C)))
+            g.fill(Path(ellipseIn: CGRect(x: 37, y: 12, width: 8, height: 8)), with: .color(.hex(0x1B1A17)))
+            g.fill(box(53, 8, 15, 18, 1), with: .color(.hex(0xF2C9C0)))
+            g.fill(Path { p in p.move(to: CGPoint(x: 60.5, y: 12)); p.addLine(to: CGPoint(x: 66, y: 24)); p.addLine(to: CGPoint(x: 55, y: 24)); p.closeSubpath() }, with: .color(.hex(0xF2B233)))
+            g.stroke(box(53, 8, 15, 18), with: .color(t.accent), lineWidth: 1)
+            for p in [CGPoint(x: 53, y: 8), CGPoint(x: 68, y: 8), CGPoint(x: 53, y: 26), CGPoint(x: 68, y: 26)] {
+                g.fill(box(p.x - 1.3, p.y - 1.3, 2.6, 2.6), with: .color(.white))
+                g.stroke(box(p.x - 1.3, p.y - 1.3, 2.6, 2.6), with: .color(t.accent), lineWidth: 0.6)
+            }
+            // Dock
+            g.fill(box(36, 37, 31, 8, 3), with: .color(t.surface))
+            g.stroke(box(36, 37, 31, 8, 3), with: .color(t.border), lineWidth: 0.5)
+            g.fill(box(38, 39, 10, 4, 1.5), with: .color(t.text.opacity(0.18)))
+            for i in 0..<3 { g.fill(Path(ellipseIn: CGRect(x: 51.5 + CGFloat(i) * 5, y: 40, width: 2, height: 2)), with: .color(t.text.opacity(0.4))) }
+        }
+        .accessibilityHidden(true)
+    }
+}
+
+/// Crunch blue, a few ready colours, and any other from the system's colour panel.
+private struct AccentPicker: View {
+    @EnvironmentObject var model: AppModel
+    private static let presets: [(String, String)] = [("", "Crunch Blue"), ("#8B5CF6", "Purple"), ("#EC4899", "Pink"), ("#EF4444", "Red"), ("#F97316", "Orange"), ("#16A34A", "Green"), ("#78716C", "Graphite")]
+
+    var body: some View {
+        let now = model.settings.accent.uppercased()
+        HStack(spacing: 8) {
+            ForEach(Self.presets, id: \.0) { hex, name in
+                let on = now == hex
+                Button { model.change(["accent": hex]) { $0.accent = hex } } label: {
+                    Circle().fill(Color.hex(hex.isEmpty ? "#2383E2" : hex))
+                        .frame(width: 16, height: 16)
+                        .overlay(Circle().strokeBorder(.black.opacity(0.12), lineWidth: 0.5))
+                        .overlay(Circle().fill(.white).frame(width: 5.5, height: 5.5).opacity(on ? 1 : 0))
+                        .padding(2)
+                        .contentShape(Circle())
+                }
+                .buttonStyle(.plain)
+                .help(name)
+                .accessibilityLabel(name)
+                .accessibilityAddTraits(on ? [.isSelected] : [])
+            }
+            Divider().frame(height: 16).padding(.horizontal, 2)
+            ColorPicker("Custom accent color", selection: Binding(
+                get: { Color.hex(now.isEmpty ? "#2383E2" : now) },
+                set: { c in if let hex = c.hexString, hex != model.settings.accent { model.changeLive("accent", hex) { $0.accent = hex } } }
+            ), supportsOpacity: false)
+            .labelsHidden()
+            .help("Choose any color")
+        }
+    }
+}
+
+private extension Color {
+    var hexString: String? {
+        guard let c = NSColor(self).usingColorSpace(.sRGB) else { return nil }
+        func v(_ x: CGFloat) -> Int { Int((min(1, max(0, x)) * 255).rounded()) }
+        return String(format: "#%02X%02X%02X", v(c.redComponent), v(c.greenComponent), v(c.blueComponent))
+    }
+}
+
+// MARK: Canvas
+
+struct CanvasPage: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        SettingsForm {
+            Section("Snapping") {
+                Check(label: SettingsLabel("Snap while dragging", "Hold ⌘ to move freely.", "squareshape.split.2x2.dotted", .pink), value: model.bind(\.snapping, "snapping"))
+                Check(label: SettingsLabel("Snap to equal spacing", nil, "distribute.horizontal.center.fill", .purple),
+                      value: Binding(get: { model.settings.snapping && model.settings.snapSpacing }, set: { v in model.change(["snapSpacing": v]) { $0.snapSpacing = v } }))
+                .disabled(!model.settings.snapping)
+            }
+            Section("Working") {
+                Check(label: SettingsLabel("Show size while selected", nil, "viewfinder", .blue), value: model.bind(\.showSizeLabel, "showSizeLabel"))
+                Choice(label: SettingsLabel("Scroll wheel", "Pinch always zooms.", "computermouse.fill", .gray),
+                       value: model.bind(\.wheel, "wheel"), options: [("pan", "Pans"), ("zoom", "Zooms")])
+                Choice(label: SettingsLabel("New text size", nil, "textformat.size", .orange),
+                       value: model.bind(\.textSize, "textSize"), options: [("small", "Small"), ("medium", "Medium"), ("large", "Large")])
+            }
+            Section("New projects") {
+                Choice(label: SettingsLabel("Pattern", nil, "circle.grid.3x3.fill", .hex(0x2AA5B5)),
+                       value: model.bind(\.newPattern, "newPattern"), options: [("dots", "Dots"), ("grid", "Grid"), ("plain", "Plain")])
+                SettingsRow(label: SettingsLabel("Background", nil, "paintbrush.fill", .green)) {
+                    HStack(spacing: 8) {
+                        ForEach(boardSwatches, id: \.self) { c in
+                            let on = model.settings.newColor.uppercased() == c
+                            Button { model.change(["newColor": c]) { $0.newColor = c } } label: {
+                                Circle().fill(Color.hex(c)).frame(width: 16, height: 16)
+                                    .overlay(Circle().strokeBorder(.gray.opacity(0.5), lineWidth: 0.5))
+                                    .overlay(Circle().fill(Colors.isDark(c) ? .white : .black).frame(width: 5.5, height: 5.5).opacity(on ? 1 : 0))
+                                    .padding(2).contentShape(Circle())
+                            }
+                            .buttonStyle(.plain)
+                            .accessibilityLabel(c == "#FFFFFF" ? "White" : "Black")
+                            .accessibilityAddTraits(on ? [.isSelected] : [])
+                        }
+                        Divider().frame(height: 16).padding(.horizontal, 2)
+                        ColorPicker("Background", selection: Binding(
+                            get: { Color.hex(model.settings.newColor) },
+                            set: { c in if let hex = c.hexString, hex != model.settings.newColor { model.changeLive("newColor", hex) { $0.newColor = hex } } }
+                        ), supportsOpacity: false)
+                        .labelsHidden()
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: Images
+
+struct ImagesPage: View {
+    @EnvironmentObject var model: AppModel
+
+    var body: some View {
+        SettingsForm {
+            Section("Look") {
+                Choice(label: SettingsLabel("Corners", nil, "app.fill", .orange),
+                       value: model.bind(\.imageRadius, "imageRadius"), options: [(0.0, "Square"), (4.0, "Soft"), (10.0, "Round")])
+                Check(label: SettingsLabel("Shadow", nil, "square.filled.on.square", .gray), value: model.bind(\.imageShadow, "imageShadow"))
+            }
+            Section("New images") {
+                Choice(label: SettingsLabel("Size", nil, "arrow.up.left.and.arrow.down.right", .blue),
+                       value: model.bind(\.imageSize, "imageSize"), options: [("small", "Small"), ("medium", "Medium"), ("large", "Large")])
+                Choice(label: SettingsLabel("Spacing", nil, "square.grid.2x2.fill", .purple),
+                       value: model.bind(\.imageGap, "imageGap"), options: [("tight", "Tight"), ("normal", "Normal"), ("loose", "Loose")])
+                Choice(label: SettingsLabel("Paste images", nil, "doc.on.clipboard.fill", .indigo),
+                       value: model.bind(\.pasteAt, "pasteAt"), options: [("cursor", "At the Cursor"), ("center", "In the Center")])
+                Check(label: SettingsLabel("Keep original web file", "Downloads the full file. GIFs stay animated.", "globe", .green), value: model.bind(\.preferOriginal, "preferOriginal"))
+            }
+        }
+    }
+}
+
+// MARK: Library
+
+struct LibraryPage: View {
+    @EnvironmentObject var model: AppModel
+    @EnvironmentObject var nav: SettingsNav
+    @State private var importing = false
+    @State private var exporting = false
+
+    var body: some View {
+        SettingsForm {
+            Section("Recently deleted") {
+                Choice(label: SettingsLabel("Empty automatically", nil, "trash.fill", .red),
+                       value: model.bind(\.trashDays, "trashDays"), options: [(0, "Never"), (30, "After 30 Days"), (90, "After 90 Days")])
+            }
+            Section("Backup") {
+                SettingsRow(label: SettingsLabel("Export everything", "Everything, in one .crunch file.", "square.and.arrow.up.fill", .blue)) {
+                    Button("Export…") { exporting = true; model.exportLibrary(on: nav.window, done: { exporting = false }) }.disabled(exporting)
+                }
+                SettingsRow(label: SettingsLabel("Import a backup", "Adds its boards next to yours.", "square.and.arrow.down.fill", .green)) {
+                    Button("Import…") { model.importBackup(on: nav.window, started: { importing = true }, done: { importing = false }) }.disabled(importing)
+                }
+            }
+        }
+    }
+}

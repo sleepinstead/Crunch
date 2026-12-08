@@ -6,11 +6,13 @@ import QuartzCore
 /// and the drop highlight.
 final class OverlayLayer: StillLayer {
     struct Tone {
-        let accent: CGColor, accentSoft: CGColor, primary: CGColor, primaryText: CGColor
-        static func of(dark: Bool) -> Tone {
-            dark
-                ? Tone(accent: Colors.cg("#4a9ff0"), accentSoft: Colors.cg("#4a9ff0", alpha: 0.14), primary: Colors.cg("#f2f2f1"), primaryText: Colors.cg("#161616"))
-                : Tone(accent: Colors.cg("#2383e2"), accentSoft: Colors.cg("#2383e2", alpha: 0.08), primary: Colors.cg("#171717"), primaryText: Colors.cg("#ffffff"))
+        let accent: CGColor, accentText: CGColor, accentSoft: CGColor, primary: CGColor, primaryText: CGColor
+        static func of(dark: Bool, accent hex: String) -> Tone {
+            let c = Colors.accent(hex, dark: dark)
+            func accent(_ a: Double) -> CGColor { CGColor(srgbRed: c.0, green: c.1, blue: c.2, alpha: a) }
+            let on: CGColor = Colors.wantsBlack(on: c) ? .black : .white
+            return Tone(accent: accent(1), accentText: on, accentSoft: accent(dark ? 0.14 : 0.08),
+                        primary: Colors.cg(dark ? "#f2f2f1" : "#171717"), primaryText: Colors.cg(dark ? "#161616" : "#ffffff"))
         }
     }
 
@@ -25,7 +27,7 @@ final class OverlayLayer: StillLayer {
     private let sizeLabel = Pill()
     private let angleLabel = Pill()
     private let dropRing = CAShapeLayer()
-    private var tone = Tone.of(dark: false)
+    private var tone = Tone.of(dark: false, accent: "")
 
     override init() {
         super.init()
@@ -49,13 +51,13 @@ final class OverlayLayer: StillLayer {
         dropRing.lineWidth = 2
         sizeLabel.isHidden = true
         angleLabel.isHidden = true
-        setTone(dark: false)
+        setTone(dark: false, accent: "")
     }
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
 
-    func setTone(dark: Bool) {
-        tone = Tone.of(dark: dark)
+    func setTone(dark: Bool, accent: String) {
+        tone = Tone.of(dark: dark, accent: accent)
         hover.strokeColor = tone.accent
         boxes.strokeColor = tone.accent
         handles.strokeColor = tone.accent
@@ -63,7 +65,7 @@ final class OverlayLayer: StillLayer {
         marquee.fillColor = tone.accentSoft
         dropRing.strokeColor = tone.accent
         dropRing.fillColor = tone.accentSoft
-        sizeLabel.colors(background: tone.accent, text: .white)
+        sizeLabel.colors(background: tone.accent, text: tone.accentText)
         angleLabel.colors(background: tone.primary, text: tone.primaryText)
     }
 

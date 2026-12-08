@@ -43,7 +43,7 @@ final class AppModel: ObservableObject {
         didSet { if let activeId { UserDefaults.standard.set(activeId, forKey: "crunch.activeProject") } }
     }
     @Published var settings = AppSettings()
-    @Published var panel: String?  // settings | trash
+    @Published var panel: String?  // trash
     @Published var sidebarOpen = false
     @Published var renameId: String?
     @Published var toasts: [Toast] = []
@@ -72,9 +72,8 @@ final class AppModel: ObservableObject {
             if !fills.frame.contains(p) && !popup.anchor.insetBy(dx: -4, dy: -4).contains(p) { fills.close() }
             return
         }
-        guard let panel, !modalOpen, menu == nil, popover == nil, FillCenter.shared.popup == nil else { return }
-        let name = panel == "trash" ? "Recently deleted" : "Settings"
-        if panelFrames["panel:\(name)"]?.contains(p) == true { return }
+        guard panel != nil, !modalOpen, menu == nil, popover == nil, FillCenter.shared.popup == nil else { return }
+        if panelFrames["panel:Recently deleted"]?.contains(p) == true { return }
         if panelFrames.contains(where: { $0.key.hasPrefix("open:") && $0.value.contains(p) }) { return }
         self.panel = nil
     }
@@ -102,6 +101,8 @@ final class AppModel: ObservableObject {
     weak var window: NSWindow?
     var dismissedThisSession: Set<String> = []
     private var toastId = 0
+    private var livePatch: [String: Any] = [:]
+    private var liveTimer: Timer?
     private var saveTimers: [String: (patch: [String: Any], timer: Timer)] = [:]
 
     init(canvas: CanvasView, updater: Updater) {
@@ -116,13 +117,13 @@ final class AppModel: ObservableObject {
     /// The interface's tone: Settings › Interface theme, or the board's own (auto).
     var tone: Tone {
         switch settings.uiTheme {
-        case "light": return .light
-        case "dark": return .dark
-        default: return .of(dark: active.map { Colors.isDark($0.bgColor) } ?? false)
+        case "light": return .of(dark: false, accent: settings.accent)
+        case "dark": return .of(dark: true, accent: settings.accent)
+        default: return canvasTone
         }
     }
     /// The canvas's tone (things drawn on the board follow the board, whatever the theme).
-    var canvasTone: Tone { .of(dark: active.map { Colors.isDark($0.bgColor) } ?? false) }
+    var canvasTone: Tone { .of(dark: active.map { Colors.isDark($0.bgColor) } ?? false, accent: settings.accent) }
 
     var reduceMotion: Bool { settings.reduceMotion == "on" || NSWorkspace.shared.accessibilityDisplayShouldReduceMotion }
     var motion: Double { reduceMotion ? 0 : AppSettings.motionScale[settings.motionSpeed] ?? 1 }
@@ -132,7 +133,10 @@ final class AppModel: ObservableObject {
     func start() {
         Task {
             await loadProjects()
-            if let raw = try? await LibraryAPI.settings() { settings = AppSettings(raw: raw) }
+            if let raw = try? await LibraryAPI.settings() {
+                settings = AppSettings(raw: raw)
+                AppMenu.apply(settings.shortcuts)
+            }
             showActive()
         }
         if !UserDefaults.standard.bool(forKey: "crunch.onboarded") {
@@ -206,6 +210,25 @@ final class AppModel: ObservableObject {
         }
     }
 
+    /// A change that arrives many times a second (dragging in the colour panel): applied at once,
+    /// saved when it settles.
+    func changeLive(_ key: String, _ value: Any, _ apply: (inout AppSettings) -> Void) {
+        apply(&settings)
+        showActive()
+        livePatch[key] = value
+        liveTimer?.invalidate()
+        liveTimer = Timer.scheduledTimer(withTimeInterval: 0.3, repeats: false) { [weak self] _ in Task { @MainActor in self?.saveLive() } }
+    }
+
+    private func saveLive() {
+        let patch = livePatch
+        livePatch = [:]
+        guard !patch.isEmpty else { return }
+        Task {
+            do { try await LibraryAPI.updateSettings(patch) } catch { toast("Couldn’t save settings: \(error.localizedDescription)", error: true) }
+        }
+    }
+
     // MARK: Boards
 
     /// Changes apply at once; the write to the library is batched per board (colour dragging fires many).
@@ -269,6 +292,19 @@ final class AppModel: ObservableObject {
         guard let i = ids.firstIndex(of: id), i + by >= 0, i + by < ids.count else { return }
         ids.swapAt(i, i + by)
         reorder(ids)
+    }
+
+    /// Open the Settings window.
+    func openSettings(_ page: SettingsPage? = nil) { (NSApp.delegate as? AppDelegate)?.showSettings(page) }
+
+    /// Bring Crunch's own window forward (from Settings).
+    func showMain() {
+        guard let window, !window.isKeyWindow else { return }
+        #if DEBUG
+        if TestScript.active { return }
+        #endif
+        if window.isMiniaturized { window.deminiaturize(nil) }
+        window.makeKeyAndOrderFront(nil)
     }
 
     // MARK: Panels

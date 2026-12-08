@@ -44,8 +44,8 @@ struct SidebarView: View {
                 TrafficLights().padding(.leading, 3)
                 Spacer()
                 // The shortcut, quietly, beside the button it triggers.
-                Kbd(text: "⌘S", plain: true).accessibilityHidden(true)
-                IconButton(icon: "PanelLeftClose", size: Metric.small, iconSize: 16, tip: "Hide sidebar", tipKey: "⌘S") {
+                if let k = model.key("toggleSidebar") { Kbd(text: k, plain: true).accessibilityHidden(true) }
+                IconButton(icon: "PanelLeftClose", size: Metric.small, iconSize: 16, tip: "Hide sidebar", tipKey: model.key("toggleSidebar")) {
                     model.cancelPeek()
                     model.sidebarPeek = false
                     model.sidebarOpen = false
@@ -407,15 +407,15 @@ struct DesignTab: View {
             section(first: true) {
                 Text(one.map(layerName) ?? "\(sel.count) layers").font(.jakarta(TypeSize.body, 600)).lineLimit(1).padding(.bottom, 8)
                 HStack(spacing: 0) {
-                    alignBtn("AlignStartVertical", "Align left", "⌥A", units < 2) { model.cmd("align", ["mode": "left"]) }
-                    alignBtn("AlignCenterVertical", "Align horizontal centers", "⌥H", units < 2) { model.cmd("align", ["mode": "hcenter"]) }
-                    alignBtn("AlignEndVertical", "Align right", "⌥D", units < 2) { model.cmd("align", ["mode": "right"]) }
-                    alignBtn("AlignStartHorizontal", "Align top", "⌥W", units < 2) { model.cmd("align", ["mode": "top"]) }
-                    alignBtn("AlignCenterHorizontal", "Align vertical centers", "⌥V", units < 2) { model.cmd("align", ["mode": "vcenter"]) }
-                    alignBtn("AlignEndHorizontal", "Align bottom", "⌥S", units < 2) { model.cmd("align", ["mode": "bottom"]) }
+                    alignBtn("AlignStartVertical", "Align left", model.key("alignLeft"), units < 2) { model.cmd("align", ["mode": "left"]) }
+                    alignBtn("AlignCenterVertical", "Align horizontal centers", model.key("alignHCenter"), units < 2) { model.cmd("align", ["mode": "hcenter"]) }
+                    alignBtn("AlignEndVertical", "Align right", model.key("alignRight"), units < 2) { model.cmd("align", ["mode": "right"]) }
+                    alignBtn("AlignStartHorizontal", "Align top", model.key("alignTop"), units < 2) { model.cmd("align", ["mode": "top"]) }
+                    alignBtn("AlignCenterHorizontal", "Align vertical centers", model.key("alignVCenter"), units < 2) { model.cmd("align", ["mode": "vcenter"]) }
+                    alignBtn("AlignEndHorizontal", "Align bottom", model.key("alignBottom"), units < 2) { model.cmd("align", ["mode": "bottom"]) }
                     Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 4)
-                    alignBtn("AlignHorizontalDistributeCenter", "Distribute horizontally", "⌥⇧H", units < 3) { model.cmd("align", ["mode": "dx"]) }
-                    alignBtn("AlignVerticalDistributeCenter", "Distribute vertically", "⌥⇧V", units < 3) { model.cmd("align", ["mode": "dy"]) }
+                    alignBtn("AlignHorizontalDistributeCenter", "Distribute horizontally", model.key("distributeH"), units < 3) { model.cmd("align", ["mode": "dx"]) }
+                    alignBtn("AlignVerticalDistributeCenter", "Distribute vertically", model.key("distributeV"), units < 3) { model.cmd("align", ["mode": "dy"]) }
                 }
             }
             section {
@@ -464,16 +464,16 @@ struct DesignTab: View {
             section {
                 HStack(spacing: 0) {
                     if grouped && units == 1 {
-                        arrangeBtn("Ungroup", "Ungroup", "⇧⌘G") { model.cmd("ungroup") }
+                        arrangeBtn("Ungroup", "Ungroup", model.key("ungroup")) { model.cmd("ungroup") }
                     } else {
-                        arrangeBtn("Group", "Group", "⌘G", disabled: sel.count < 2) { model.cmd("group") }
+                        arrangeBtn("Group", "Group", model.key("group"), disabled: sel.count < 2) { model.cmd("group") }
                     }
                     let allLocked = sel.allSatisfy(\.isLocked), allHidden = sel.allSatisfy(\.isHidden)
-                    arrangeBtn(allLocked ? "LockOpen" : "Lock", allLocked ? "Unlock" : "Lock", "⇧⌘L") { model.cmd("toggleFlag", ["ids": ids, "flag": "locked"]) }
-                    arrangeBtn(allHidden ? "Eye" : "EyeOff", allHidden ? "Show" : "Hide", "⇧⌘H") { model.cmd("toggleFlag", ["ids": ids, "flag": "hidden"]) }
+                    arrangeBtn(allLocked ? "LockOpen" : "Lock", allLocked ? "Unlock" : "Lock", model.key("lock")) { model.cmd("toggleFlag", ["ids": ids, "flag": "locked"]) }
+                    arrangeBtn(allHidden ? "Eye" : "EyeOff", allHidden ? "Show" : "Hide", model.key("hide")) { model.cmd("toggleFlag", ["ids": ids, "flag": "hidden"]) }
                     Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 4)
-                    arrangeBtn("BringToFront", "Bring to front", "]") { model.cmd("restack", ["where": "front"]) }
-                    arrangeBtn("SendToBack", "Send to back", "[") { model.cmd("restack", ["where": "back"]) }
+                    arrangeBtn("BringToFront", "Bring to front", model.key("bringToFront")) { model.cmd("restack", ["where": "front"]) }
+                    arrangeBtn("SendToBack", "Send to back", model.key("sendToBack")) { model.cmd("restack", ["where": "back"]) }
                     Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 4)
                     arrangeBtn("Trash2", "Delete", "⌫", danger: true) { model.cmd("delete") }
                 }
@@ -525,13 +525,13 @@ struct DesignTab: View {
     private func label(_ s: String) -> some View { Text(s).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).padding(.bottom, 8) }
     private func grid2<C: View>(@ViewBuilder _ c: () -> C) -> some View { HStack(spacing: 6) { c() }.padding(.bottom, 6) }
 
-    private func arrangeBtn(_ icon: String, _ tip: String, _ key: String, disabled: Bool = false, danger: Bool = false, _ action: @escaping () -> Void) -> some View {
+    private func arrangeBtn(_ icon: String, _ tip: String, _ key: String?, disabled: Bool = false, danger: Bool = false, _ action: @escaping () -> Void) -> some View {
         IconButton(icon: icon, size: 28, iconSize: 15, tip: tip, tipKey: key, danger: danger, action: action)
             .disabled(disabled)
             .frame(maxWidth: .infinity)
     }
 
-    private func alignBtn(_ icon: String, _ tip: String, _ key: String, _ disabled: Bool, _ action: @escaping () -> Void) -> some View {
+    private func alignBtn(_ icon: String, _ tip: String, _ key: String?, _ disabled: Bool, _ action: @escaping () -> Void) -> some View {
         IconButton(icon: icon, size: 28, iconSize: 15, tip: tip, tipKey: key, action: action)
             .disabled(disabled)
             .frame(maxWidth: .infinity)

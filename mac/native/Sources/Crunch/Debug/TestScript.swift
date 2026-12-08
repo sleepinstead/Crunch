@@ -22,6 +22,8 @@ import AppKit
 ///     cmd op [json]             a canvas command
 ///     model what [arg]          app actions: board N, panel name, tour on|off, sidebar on|off,
 ///                               settings key=value, pastefile path, dropfile path x y
+///     window settings|main      which window the steps act on
+///     front                     bring that window on screen and make it active
 ///     quit
 @MainActor
 enum TestScript {
@@ -41,6 +43,10 @@ enum TestScript {
         }
     }
 
+    /// The window the steps act on: Crunch's, or Settings ("window settings").
+    private static var useSettings = false
+    private static func target(_ w: MainWindow) -> NSWindow { useSettings ? (NSApp.delegate as? AppDelegate)?.settings?.window ?? w.window : w.window }
+
     private static func step(_ line: String, _ w: MainWindow) async {
         let parts = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
         let args = Array(parts.dropFirst())
@@ -59,40 +65,47 @@ enum TestScript {
             return f
         }
         let model = w.model
+        let win = target(w)
         switch parts.first ?? "" {
+        case "window": useSettings = args.first == "settings"
+        case "front":  // really active, for looks and focus (comes onto the screen)
+            NSApp.setActivationPolicy(.regular)
+            NSApp.activate(ignoringOtherApps: true)
+            win.center()
+            win.makeKeyAndOrderFront(nil)
         case "wait": try? await Task.sleep(nanoseconds: UInt64(Double(num(0)) * 1e9))
-        case "snap": snap(w.window, name: args.first ?? "snap")
+        case "snap": snap(win, name: args.first ?? "snap")
         case "state": print("STATE \(args.joined(separator: " ")) \(state(model))")
         case "click":
             let n = args.count > 2 ? Int(args[2]) ?? 1 : 1
-            for c in 1...max(1, n) { mouse(w.window, .leftMouseDown, num(0), num(1), clicks: c, mods: mods(args.count > 3 ? args[3] : nil)); mouse(w.window, .leftMouseUp, num(0), num(1), clicks: c, mods: mods(args.count > 3 ? args[3] : nil)) }
+            for c in 1...max(1, n) { mouse(win, .leftMouseDown, num(0), num(1), clicks: c, mods: mods(args.count > 3 ? args[3] : nil)); mouse(win, .leftMouseUp, num(0), num(1), clicks: c, mods: mods(args.count > 3 ? args[3] : nil)) }
         case "rclick":
-            mouse(w.window, .rightMouseDown, num(0), num(1))
-            mouse(w.window, .rightMouseUp, num(0), num(1))
+            mouse(win, .rightMouseDown, num(0), num(1))
+            mouse(win, .rightMouseUp, num(0), num(1))
         case "drag":
             let f = mods(args.count > 4 ? args[4] : nil)
-            mouse(w.window, .leftMouseDown, num(0), num(1), mods: f)
+            mouse(win, .leftMouseDown, num(0), num(1), mods: f)
             for i in 1...12 {
                 let t = CGFloat(i) / 12
                 try? await Task.sleep(nanoseconds: 16_000_000)
-                mouse(w.window, .leftMouseDragged, num(0) + (num(2) - num(0)) * t, num(1) + (num(3) - num(1)) * t, mods: f)
+                mouse(win, .leftMouseDragged, num(0) + (num(2) - num(0)) * t, num(1) + (num(3) - num(1)) * t, mods: f)
             }
             try? await Task.sleep(nanoseconds: 30_000_000)
-            mouse(w.window, .leftMouseUp, num(2), num(3), mods: f)
-        case "move": mouse(w.window, .mouseMoved, num(0), num(1))
+            mouse(win, .leftMouseUp, num(2), num(3), mods: f)
+        case "move": mouse(win, .mouseMoved, num(0), num(1))
         case "scroll":
-            let p = winPoint(w.window, num(0), num(1))
+            let p = winPoint(win, num(0), num(1))
             if let cg = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: Int32(num(3)), wheel2: Int32(num(2)), wheel3: 0) {
-                cg.location = CGPoint(x: w.window.frame.minX + p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - (w.window.frame.minY + p.y))
-                if let e = NSEvent(cgEvent: cg) { w.window.sendEvent(e) }
+                cg.location = CGPoint(x: win.frame.minX + p.x, y: (NSScreen.screens.first?.frame.height ?? 0) - (win.frame.minY + p.y))
+                if let e = NSEvent(cgEvent: cg) { win.sendEvent(e) }
             }
         case "key":
             let code = UInt16(args.first ?? "0") ?? 0
             let chars = args.count > 1 && args[1] != "-" ? decode(args[1]) : ""
-            key(w.window, code, chars, mods(args.count > 2 ? args[2] : nil))
+            key(win, code, chars, mods(args.count > 2 ? args[2] : nil))
         case "type":
             let text = parts.count > 1 ? String(line.dropFirst(5)) : ""
-            for ch in text { key(w.window, 0, String(ch), []) }
+            for ch in text { key(win, 0, String(ch), []) }
         case "menu":
             let path = String(line.dropFirst(5)).split(separator: "/").map(String.init)
             var menu = NSApp.mainMenu
@@ -218,6 +231,17 @@ enum TestScript {
                 if kids.isEmpty, let v = el as? NSView { for sv in v.subviews { walk(sv, d + 1) } }
             }
             if let c = w.window.contentView { walk(c, 0) }
+        case "settings": model.openSettings(SettingsPage(rawValue: arg))
+        case "mac": NSApp.appearance = NSAppearance(named: arg == "light" ? .aqua : .darkAqua)
+        case "colorpanel": print("COLORPANEL open=\(NSColorPanel.shared.isVisible)"); NSColorPanel.shared.color = NSColor(srgbRed: 1, green: 0.8, blue: 0, alpha: 1)
+        case "bind": model.setShortcuts([(ShortcutCommand[arg], args.dropFirst(2).compactMap(KeyCombo.init(stored:)))])
+        case "closesettings": (NSApp.delegate as? AppDelegate)?.settings?.window.performClose(nil)
+        case "closemain": w.window.performClose(nil)
+        case "menukeys":
+            func walk(_ m: NSMenu) { for i in m.items { if !i.keyEquivalent.isEmpty { print("MENUKEY \(i.title) \(KeyCombo.Mods(i.keyEquivalentModifierMask).symbols)\(i.keyEquivalent)") }; i.submenu.map(walk) } }
+            NSApp.mainMenu.map(walk)
+        case "accent": model.change(["accent": arg]) { $0.accent = arg }
+        case "keys": for c in ShortcutCommand.all { print("KEYS \(c.id) \(model.settings.shortcuts.keys(c).map(\.label))") }
         case "theme": model.change(["uiTheme": arg]) { $0.uiTheme = arg }
         case "update":
             model.updateOffer = UpdateOffer(version: arg, current: model.updater.current, notes: "## What's new\n- Native interface\n- Drag and drop fixed")
@@ -303,7 +327,7 @@ enum TestScript {
             "pending": m.pending,
             "rename": m.renameId != nil,
             "responder": m.window?.firstResponder.map { String(describing: type(of: $0)) } ?? "nil",
-            "settings": ["imageRadius": m.settings.imageRadius, "shadow": m.settings.imageShadow, "snapping": m.settings.snapping, "uiTheme": m.settings.uiTheme, "pasteAt": m.settings.pasteAt],
+            "settings": ["imageRadius": m.settings.imageRadius, "shadow": m.settings.imageShadow, "snapping": m.settings.snapping, "uiTheme": m.settings.uiTheme, "accent": m.settings.accent, "pasteAt": m.settings.pasteAt],
             "names": m.items.sorted { $0.z < $1.z }.map { layerName($0) },
             "pos": m.items.sorted { $0.z < $1.z }.map { "\(Int($0.x)),\(Int($0.y)) \(Int($0.w))x\(Int($0.h))" },
             "fill": FillCenter.shared.popup?.id ?? "",

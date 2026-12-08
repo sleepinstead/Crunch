@@ -1,7 +1,7 @@
 import AppKit
 
-// Keyboard shortcuts. Commands with ⌘ live in the menu
-// bar (AppMenu), so they are discoverable and the menus flash; the rest are handled here.
+// Key handling. Shortcuts with ⌘ live in the menu bar (AppMenu), so they are discoverable and the
+// menus flash; the rest run here. Which keys they are: UI/Shortcuts.swift.
 
 extension AppModel {
     /// A dialog or the tour is up: canvas shortcuts are off, Return and Escape belong to it.
@@ -81,7 +81,7 @@ extension AppModel {
 
         let flags = e.modifierFlags.intersection([.command, .shift, .option, .control])
         let cmdKey = flags.contains(.command)
-        let shift = flags.contains(.shift), alt = flags.contains(.option)
+        let shift = flags.contains(.shift)
         let k = (e.charactersIgnoringModifiers ?? "").lowercased()
         let code = e.keyCode
         let hasSel = !liveSelection.isEmpty
@@ -90,26 +90,23 @@ extension AppModel {
             if !e.isARepeat { setSpace(true) }
             return true
         }
-        // ⌥1–9: switch board.
-        let digits: [UInt16: Int] = [18: 1, 19: 2, 20: 3, 21: 4, 23: 5, 22: 6, 26: 7, 28: 8, 25: 9]
-        if alt, !cmdKey, !flags.contains(.control), let n = digits[code] {
-            if n <= projects.count { select(board: projects[n - 1].id) }
-            return true
-        }
-        // ⌥ + A D H W S V: align (⇧⌥H / ⇧⌥V distribute).
-        let align: [UInt16: String] = [0: "left", 2: "right", 4: shift ? "dx" : "hcenter", 13: "top", 1: "bottom", 9: shift ? "dy" : "vcenter"]
-        if alt, !cmdKey, let mode = align[code] {
-            if hasSel { cmd("align", ["mode": mode]) }
-            return true
+        // Commands with shortcuts people can change (UI/Shortcuts.swift).
+        if let (c, key) = settings.shortcuts.command(for: e) {
+            // The menu bar runs its own, so its menus flash.
+            if AppMenu.handles(c, key, settings.shortcuts) { return false }
+            // Arrows move the selected layers before they move the board.
+            if !(hasSel && key.isArrow) {
+                let repeats = ["zoomIn", "zoomOut", "boardLeft", "boardRight"].contains(c.id)
+                if !e.isARepeat || repeats { run(c) }
+                return true
+            }
         }
         if cmdKey {
-            // The rest of the ⌘ shortcuts are menu items; these two are alternates.
+            // The rest of the ⌘ shortcuts are menu items; this one is an alternate.
             if k == "y" && !shift { cmd("redo"); return true }
-            if k == "+" { cmd("zoomBy", ["value": 1.25]); return true }
             return false
         }
         if flags.contains(.control) { return false }
-        if e.characters == "?" { showKeys.toggle(); return true }
         switch code {
         case 51, 117:  // Delete, Forward Delete
             cmd("delete")
@@ -120,34 +117,11 @@ extension AppModel {
                 return true
             }
             return false
-        case 120:  // F2: rename the board
-            if let id = activeId { renameId = id }
-            return true
-        case 123 where alt && !hasSel, 124 where alt && !hasSel:  // ⌥← ⌥→: move the board
-            if let id = activeId { self.shift(board: id, by: code == 123 ? -1 : 1) }
-            return true
         case 123, 124, 125, 126:  // arrows
             guard hasSel else { return false }
             let d = shift ? 10.0 : 1.0
             cmd("nudge", ["dx": code == 123 ? -d : code == 124 ? d : 0, "dy": code == 126 ? -d : code == 125 ? d : 0])
             return true
-        case 18 where shift:  // ⇧1
-            cmd("zoomToFit")
-            return true
-        case 29 where shift:  // ⇧0
-            cmd("zoomTo", ["value": 1.0])
-            return true
-        case 15 where shift:  // ⇧R
-            cmd("rotate", ["by": 90.0])
-            return true
-        default: break
-        }
-        switch k {
-        case "t" where !shift && !alt: cmd("textTool"); return true
-        case "]": cmd("restack", ["where": "front"]); return true
-        case "[": cmd("restack", ["where": "back"]); return true
-        case "=", "+": cmd("zoomBy", ["value": 1.25]); return true
-        case "-": cmd("zoomBy", ["value": 0.8]); return true
         default: return false
         }
     }

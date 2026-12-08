@@ -305,31 +305,6 @@ struct Segmented<ID: Hashable>: View {
     }
 }
 
-// MARK: Switch
-
-struct Switch: View {
-    let on: Bool
-    let action: (Bool) -> Void
-    @Environment(\.controlLabel) private var name
-    @Environment(\.tone) private var t
-    @Environment(\.motion) private var motion
-
-    var body: some View {
-        Button { action(!on) } label: {
-            ZStack(alignment: .leading) {
-                Capsule().fill(on ? t.accent : t.borderStrong)
-                Circle().fill(.white).frame(width: 16, height: 16)
-                    .shadow(color: .black.opacity(0.2), radius: 1, y: 1)
-                    .offset(x: on ? 16 : 2)
-            }
-            .frame(width: 34, height: 20)
-            .animation(Ease.standard(0.15, motion: motion), value: on)
-        }
-        .buttonStyle(Plain(radius: 10))
-        .accessibilityRepresentation { Toggle(name ?? "", isOn: Binding(get: { on }, set: { action($0) })) }
-    }
-}
-
 // MARK: Slider
 
 struct StepSlider: View {
@@ -553,69 +528,7 @@ struct DialogText: View {
     var body: some View { Text(text).font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2).fixedSize(horizontal: false, vertical: true).padding(.top, 6) }
 }
 
-// MARK: Settings rows
-
-struct SetCard<Content: View>: View {
-    @ViewBuilder let content: () -> Content
-    @Environment(\.tone) private var t
-    var body: some View {
-        VStack(spacing: 0) { content() }
-            .insetRing(t.border, radius: Metric.Radius.popover)
-    }
-}
-
-struct SetRow<Control: View>: View {
-    let title: String
-    var text: String?
-    var stack = false
-    var first = false
-    /// Title and text stay on one line each (cut short, in full as a tooltip): rows are compact
-    /// and never change height.
-    var oneLine = true
-    @ViewBuilder let control: () -> Control
-    @Environment(\.tone) private var t
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if !first { Rectangle().fill(t.border).frame(height: 1) }
-            Group {
-                if stack {
-                    VStack(alignment: .leading, spacing: 8) { copy; control().environment(\.controlLabel, title) }
-                        .padding(.horizontal, 12).padding(.vertical, 10)
-                } else {
-                    HStack(spacing: 12) { copy; Spacer(minLength: 0); control().environment(\.controlLabel, title).fixedSize() }
-                        .padding(.horizontal, 12).padding(.vertical, 8)
-                        .frame(minHeight: 44)
-                }
-            }
-        }
-    }
-
-    private var copy: some View {
-        VStack(alignment: .leading, spacing: 1) {
-            Text(title).font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text).lineLimit(oneLine ? 1 : nil).accessibilityHidden(true)
-            if let text {
-                if oneLine {
-                    Text(text).font(.jakarta(TypeSize.caption, 400)).foregroundStyle(t.text3).lineLimit(1).truncationMode(.tail).tooltip(text)
-                } else {
-                    Text(text).font(.jakarta(TypeSize.caption, 400)).foregroundStyle(t.text3).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-        }
-    }
-}
-
-struct SectionLabel: View {
-    let text: String
-    @Environment(\.tone) private var t
-    var body: some View {
-        Text(text).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).accessibilityAddTraits(.isHeader)
-            .padding(.horizontal, 4).padding(.top, 14).padding(.bottom, 6)
-            .frame(maxWidth: .infinity, alignment: .leading)
-    }
-}
-
-/// The name of the setting a control belongs to (from SetRow), for VoiceOver.
+/// The name of the setting a control belongs to, for VoiceOver.
 private struct ControlLabelKey: EnvironmentKey { static let defaultValue: String? = nil }
 extension EnvironmentValues {
     var controlLabel: String? {

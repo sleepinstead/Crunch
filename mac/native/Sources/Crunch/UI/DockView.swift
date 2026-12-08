@@ -25,11 +25,10 @@ struct DockView: View {
                 tabs(active: active)
                 IconButton(icon: "Plus", tip: "New project") { model.createBoard() }
                 Rectangle().fill(t.border).frame(width: 1, height: 18).padding(.horizontal, 4)
-                IconButton(icon: "Type", on: model.textTool, tip: "Text", tipKey: "T") { model.cmd("textTool", ["on": !model.textTool]) }
+                IconButton(icon: "Type", on: model.textTool, tip: "Text", tipKey: model.key("addText")) { model.cmd("textTool", ["on": !model.textTool]) }
                 bgButton(active)
                 zoomButton
                 IconButton(icon: "Archive", on: model.panel == "trash", tip: "Recently deleted") { model.toggle(panel: "trash") }.anchor("open:trash")
-                IconButton(icon: "Settings2", on: model.panel == "settings", tip: "Settings", tipKey: "⌘,") { model.toggle(panel: "settings") }.anchor("open:settings")
             }
             .padding(4)
             .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).dockShadow(t, radius: Metric.Radius.panel))
@@ -241,12 +240,12 @@ struct ZoomMenu: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         MenuList(entries: [
-            MenuEntry(label: "Zoom in", icon: "Plus", shortcut: "+") { model.cmd("zoomBy", ["value": 1.25]) },
-            MenuEntry(label: "Zoom out", icon: "Minus", shortcut: "−") { model.cmd("zoomBy", ["value": 0.8]) },
-            MenuEntry(label: "Zoom to 100%", icon: "Search", shortcut: "⇧0") { model.cmd("zoomTo", ["value": 1.0]) },
-            MenuEntry(label: "Zoom to fit", icon: "Maximize", shortcut: "⇧1") { model.cmd("zoomToFit") },
+            MenuEntry(label: "Zoom in", icon: "Plus", shortcut: model.key("zoomIn")) { model.cmd("zoomBy", ["value": 1.25]) },
+            MenuEntry(label: "Zoom out", icon: "Minus", shortcut: model.key("zoomOut")) { model.cmd("zoomBy", ["value": 0.8]) },
+            MenuEntry(label: "Zoom to 100%", icon: "Search", shortcut: model.key("actualSize")) { model.cmd("zoomTo", ["value": 1.0]) },
+            MenuEntry(label: "Zoom to fit", icon: "Maximize", shortcut: model.key("zoomToFit")) { model.cmd("zoomToFit") },
             .sep,
-            MenuEntry(label: "Shortcuts", icon: "Keyboard", shortcut: "?") { model.showKeys = true },
+            MenuEntry(label: "Shortcuts", icon: "Keyboard", shortcut: model.key("shortcuts")) { model.showKeys = true },
         ], onClose: { model.popover = nil })
     }
 }

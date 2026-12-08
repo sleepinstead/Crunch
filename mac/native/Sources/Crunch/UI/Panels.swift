@@ -2,7 +2,7 @@ import AppKit
 import SwiftUI
 import UniformTypeIdentifiers
 
-// The right-hand drawers (Settings, Recently deleted) and the update dialog.
+// The right-hand drawer (Recently deleted), exporting and importing, and the update dialog.
 
 /// A drawer on the right: glides in with a soft settle, eases out and fades at the very end.
 struct Drawer<Content: View>: View {
@@ -65,164 +65,9 @@ struct DrawerHeader: View {
     }
 }
 
-// MARK: Settings
-
-struct SettingsPanel: View {
-    let size: CGSize
-    @EnvironmentObject var model: AppModel
-    @Environment(\.tone) private var t
-    @State private var importing = false
-    @State private var exporting = false
-    @State private var frame: CGRect = .zero
-
-    private var s: AppSettings { model.settings }
-
-    var body: some View {
-        Drawer(name: "Settings", shown: model.panel == "settings", size: size) {
-            DrawerHeader(title: "Settings", sub: "Saved automatically on this machine.") { model.panel = nil }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 0) {
-                    SectionLabel(text: "Images")
-                    SetCard {
-                        SetRow(title: "Corners", first: true) {
-                            seg([(0.0, "Square"), (4.0, "Soft"), (10.0, "Round")], s.imageRadius) { v in model.change(["imageRadius": v]) { $0.imageRadius = v } }
-                        }
-                        SetRow(title: "Shadow") { Switch(on: s.imageShadow) { v in model.change(["imageShadow": v]) { $0.imageShadow = v } } }
-                        SetRow(title: "New image size") { seg([("small", "S"), ("medium", "M"), ("large", "L")], s.imageSize) { v in model.change(["imageSize": v]) { $0.imageSize = v } } }
-                        SetRow(title: "New image spacing") { seg([("tight", "Tight"), ("normal", "Normal"), ("loose", "Loose")], s.imageGap) { v in model.change(["imageGap": v]) { $0.imageGap = v } } }
-                        SetRow(title: "Keep original web file", text: "Downloads the full file. GIFs stay animated.") {
-                            Switch(on: s.preferOriginal) { v in model.change(["preferOriginal": v]) { $0.preferOriginal = v } }
-                        }
-                    }
-                    SectionLabel(text: "Canvas")
-                    SetCard {
-                        SetRow(title: "Snapping", text: "Hold ⌘ while dragging to move freely.", first: true) {
-                            Switch(on: s.snapping) { v in model.change(["snapping": v]) { $0.snapping = v } }
-                        }
-                        SetRow(title: "Snap to equal spacing") {
-                            Switch(on: s.snapping && s.snapSpacing) { v in if s.snapping { model.change(["snapSpacing": v]) { $0.snapSpacing = v } } }
-                                .opacity(s.snapping ? 1 : 0.4).allowsHitTesting(s.snapping)
-                        }
-                        SetRow(title: "Show size while selected") { Switch(on: s.showSizeLabel) { v in model.change(["showSizeLabel": v]) { $0.showSizeLabel = v } } }
-                        SetRow(title: "Paste images") { seg([("cursor", "At cursor"), ("center", "In center")], s.pasteAt) { v in model.change(["pasteAt": v]) { $0.pasteAt = v } } }
-                        SetRow(title: "Scroll wheel", text: "Pinch always zooms.") { seg([("pan", "Pan"), ("zoom", "Zoom")], s.wheel) { v in model.change(["wheel": v]) { $0.wheel = v } } }
-                    }
-                    SectionLabel(text: "Text")
-                    SetCard {
-                        SetRow(title: "New text size", first: true) { seg([("small", "S"), ("medium", "M"), ("large", "L")], s.textSize) { v in model.change(["textSize": v]) { $0.textSize = v } } }
-                    }
-                    SectionLabel(text: "Appearance")
-                    SetCard {
-                        SetRow(title: "Interface theme", text: "Auto follows the board.", first: true) {
-                            seg([("auto", "Auto"), ("light", "Light"), ("dark", "Dark")], s.uiTheme) { v in model.change(["uiTheme": v]) { $0.uiTheme = v } }
-                        }
-                        SetRow(title: "Animation speed") {
-                            seg([("snappy", "Snappy"), ("normal", "Normal"), ("relaxed", "Relaxed")], s.motionSpeed) { v in model.change(["motionSpeed": v]) { $0.motionSpeed = v } }
-                        }
-                        SetRow(title: "Reduce motion") { seg([("system", "System"), ("on", "Always")], s.reduceMotion) { v in model.change(["reduceMotion": v]) { $0.reduceMotion = v } } }
-                        SetRow(title: "Show logo") { Switch(on: s.showName) { v in model.change(["showName": v]) { $0.showName = v } } }
-                        SetRow(title: "Fade dock while dragging") { Switch(on: s.fadeDock) { v in model.change(["fadeDock": v]) { $0.fadeDock = v } } }
-                        SetRow(title: "Sidebar on hover", text: "From the left edge.") {
-                            seg([("off", "Off"), ("narrow", "Edge"), ("wide", "Wide")], s.sidebarEdge) { v in model.change(["sidebarEdge": v]) { $0.sidebarEdge = v } }
-                        }
-                    }
-                    UpdatesSection()
-                    SectionLabel(text: "Help")
-                    SetCard {
-                        SetRow(title: "Welcome tour", text: "Pasting, snapping, groups and boards.", first: true) {
-                            Button("Show tour") { model.panel = nil; model.tour = true }.buttonStyle(BtnStyle(kind: .secondary, small: true))
-                        }
-                        SetRow(title: "Contact", text: "Ask, report a bug or share an idea.") {
-                            Button("Contact Crunch") { openContact() }.buttonStyle(BtnStyle(kind: .secondary, small: true))
-                        }
-                    }
-                    SectionLabel(text: "New projects")
-                    SetCard {
-                        SetRow(title: "Pattern", first: true) {
-                            Segmented(options: [SegOption(id: "dots", label: "Dots", icon: "Grip"), SegOption(id: "grid", label: "Grid", icon: "Grid3x3"), SegOption(id: "plain", label: "Plain", icon: "Square")],
-                                      selection: s.newPattern, compact: true) { v in model.change(["newPattern": v]) { $0.newPattern = v } }
-                                .fixedSize()
-                        }
-                        SetRow(title: "Background") {
-                            HStack(spacing: 6) {
-                            FillRow(id: "new-color", color: s.newColor, autoColor: s.newColor, allowAuto: false, title: "New canvas color", swatches: boardSwatches, host: model.panelFrames["panel:Settings"] ?? frame,
-                                    onCommit: { c in if let c { model.change(["newColor": c]) { $0.newColor = c } } },
-                                    onPreview: { c in model.change(["newColor": c]) { $0.newColor = c } })
-                                .frame(width: 112)
-                            ForEach(boardSwatches, id: \.self) { c in
-                                Swatch(color: c, on: s.newColor.uppercased() == c, ring: false) { model.change(["newColor": c]) { $0.newColor = c } }
-                            }
-                            }
-                        }
-                    }
-                    SectionLabel(text: "Library")
-                    SetCard {
-                        SetRow(title: "Auto-empty", text: "Recently deleted, after", first: true) {
-                            seg([(0, "Never"), (30, "30 days"), (90, "90 days")], s.trashDays) { v in model.change(["trashDays": v]) { $0.trashDays = v } }
-                        }
-                        SetRow(title: "Export everything", text: "Everything, in one .crunch file.") {
-                            Button("Export") { model.exportLibrary(done: { exporting = false }); exporting = true }
-                                .buttonStyle(BtnStyle(kind: .secondary, small: true)).disabled(exporting)
-                        }
-                        SetRow(title: "Import a backup", text: "Adds its boards next to yours.") {
-                            Button("Import") {
-                                model.importBackup(started: { importing = true }, done: { importing = false })
-                            }
-                            .buttonStyle(BtnStyle(kind: .secondary, small: true)).disabled(importing)
-                        }
-                    }
-                }
-                .padding(.horizontal, 12).padding(.bottom, 16)
-            }
-        }
-        .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
-    }
-
-    private func seg<T: Hashable>(_ opts: [(T, String)], _ value: T, _ on: @escaping (T) -> Void) -> some View {
-        Segmented(options: opts.map { SegOption(id: $0.0, label: $0.1) }, selection: value, compact: true, onSelect: on)
-    }
-}
-
-/// Settings › Updates: this version and a manual check.
-struct UpdatesSection: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.tone) private var t
-    @State private var status: String?
-    @State private var checking = false
-
-    var body: some View {
-        SectionLabel(text: "Updates")
-        SetCard {
-            // One line each and fixed labels: checking never moves anything.
-            SetRow(title: "Crunch \(model.updater.current)", text: checking ? "Checking…" : status ?? "Checks GitHub at launch.", first: true) {
-                Button("Check for Updates", action: check).buttonStyle(BtnStyle(kind: .secondary, small: true)).disabled(checking)
-            }
-        }
-    }
-
-    private func check() {
-        checking = true
-        status = nil
-        model.updater.handle("update_check", args: [:]) { result in
-            DispatchQueue.main.async {
-                checking = false
-                switch result {
-                case .success(let v):
-                    if let info = v as? [String: Any], let version = info["version"] as? String {
-                        model.panel = nil
-                        model.updateOffer = UpdateOffer(version: version, current: model.updater.current, notes: info["notes"] as? String ?? "")
-                    } else { status = "You have the newest version." }
-                case .failure(let e): status = e.message
-                }
-            }
-        }
-    }
-
-}
-
 extension AppModel {
-    func exportLibrary(done: @escaping () -> Void = {}) {
-        guard let window else { done(); return }
+    func exportLibrary(on host: NSWindow? = nil, done: @escaping () -> Void = {}) {
+        guard let window = host ?? window else { done(); return }
         let panel = NSSavePanel()
         panel.title = "Export Library"
         let day = Date().formatted(.iso8601.year().month().day())
@@ -245,8 +90,8 @@ extension AppModel {
         }
     }
 
-    func importBackup(started: @escaping () -> Void = {}, done: @escaping () -> Void = {}) {
-        guard let window else { return }
+    func importBackup(on host: NSWindow? = nil, started: @escaping () -> Void = {}, done: @escaping () -> Void = {}) {
+        guard let window = host ?? window else { return }
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
@@ -482,7 +327,7 @@ private struct TrashCard: View {
             .insetRing(selected ? t.accent : t.border, radius: Metric.Radius.group, width: selected ? 2 : 1)
             .overlay(alignment: .topLeading) {
                 if selected {
-                    Icon("Check", size: 11).foregroundStyle(.white)
+                    Icon("Check", size: 11).foregroundStyle(t.accentText)
                         .frame(width: 18, height: 18)
                         .background(Circle().fill(t.accent))
                         .padding(7)

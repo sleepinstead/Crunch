@@ -158,7 +158,8 @@ while it is open, and from Settings › General. Nothing else is sent: no identi
 
 - Updates show in one card, in the window's bottom right corner.
 - **Update automatically** (Settings › General, on by default) downloads and checks a new version in
-  the background; the card then offers **Install & Restart** or **Later**.
+  the background; the card then offers **Restart**, **Later** or **Skip** (that version isn't
+  offered again). After updating, a message links to what's new.
 - With it off, the card offers **Download** first, with progress; **Cancel** drops the download.
 - Crunch only installs versions newer than itself.
 - Every update is signed with the Crunch updater key; the app only installs a bundle whose

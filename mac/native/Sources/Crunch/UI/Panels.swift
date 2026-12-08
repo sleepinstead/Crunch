@@ -405,26 +405,21 @@ private struct TrashCard: View {
 
 /// The one place updates show, bottom right: available, downloading, then Install & Restart.
 struct UpdateCard: View {
-    static let width: CGFloat = 244
+    static let width: CGFloat = 320
     let version: String
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
 
     private var title: String {
-        switch model.updateStage {
-        case .available: return "Crunch \(version) is available"
-        case .downloading: return "Downloading Crunch \(version)"
-        case .ready: return "Crunch \(version) is ready"
-        case .installing: return "Installing Crunch \(version)"
-        case .failed: return "Couldn’t update Crunch"
-        }
+        if case .failed = model.updateStage { return "Couldn’t update" }
+        return "Crunch \(version)"
     }
     private var detail: String {
         switch model.updateStage {
-        case .available: return "You have version \(model.updater.current)."
-        case .downloading(let pct): return pct.map { "\($0)%" } ?? "Starting…"
-        case .ready: return "Restart to finish updating."
-        case .installing: return "Crunch will restart."
+        case .available: return "A new version is available."
+        case .downloading(let pct): return pct.map { "Downloading… \($0)%" } ?? "Downloading…"
+        case .ready: return "Ready to install."
+        case .installing: return "Installing…"
         case .failed(let why): return why
         }
     }
@@ -432,39 +427,41 @@ struct UpdateCard: View {
         switch model.updateStage {
         case .available: return ("Download", model.downloadUpdate)
         case .downloading: return nil
-        case .ready, .installing: return ("Install & Restart", model.installUpdate)
+        case .ready, .installing: return ("Restart", model.installUpdate)
         case .failed: return ("Try Again", model.downloadUpdate)
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            Text(title).font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(t.text).lineLimit(1)
-            Text(detail).font(.jakarta(TypeSize.body, 400, tabular: true)).foregroundStyle(t.text2)
-                .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
-            HStack(spacing: 8) {
-                if case .downloading(let pct) = model.updateStage {
+        VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.jakarta(TypeSize.title, 600)).foregroundStyle(t.text).lineLimit(1)
+                Text(detail).font(.jakarta(TypeSize.body, 400, tabular: true)).foregroundStyle(t.text2)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if case .downloading(let pct) = model.updateStage {
+                HStack(spacing: 12) {
                     GeometryReader { g in
                         Capsule().fill(t.accent).frame(width: g.size.width * CGFloat(pct ?? 0) / 100)
                             .animation(.easeOut(duration: 0.2), value: pct)
                     }
                     .frame(height: 6)
-                    .background(Capsule().fill(t.surfaceSunk))
-                    .padding(.trailing, 6)
+                    .background(Capsule().fill(t.border))
                     .accessibilityHidden(true)
-                } else {
-                    Spacer(minLength: 0)
+                    Button("Cancel", action: model.dismissUpdate).buttonStyle(BtnStyle(kind: .secondary))
                 }
-                Button({ if case .downloading = model.updateStage { return "Cancel" } else { return "Later" } }(), action: model.dismissUpdate)
-                    .buttonStyle(BtnStyle(kind: .secondary, small: true))
-                if let primary {
-                    Button(primary.label, action: primary.run).buttonStyle(BtnStyle(kind: .primary, small: true))
+            } else {
+                HStack(spacing: 8) {
+                    Button(action: model.skipUpdate) { Text("Skip").frame(maxWidth: .infinity) }.buttonStyle(BtnStyle(kind: .secondary, fill: true))
+                    Button(action: model.dismissUpdate) { Text("Later").frame(maxWidth: .infinity) }.buttonStyle(BtnStyle(kind: .secondary, fill: true))
+                    if let primary {
+                        Button(action: primary.run) { Text(primary.label).frame(maxWidth: .infinity) }.buttonStyle(BtnStyle(kind: .primary, fill: true))
+                    }
                 }
+                .disabled(model.updateStage == .installing)
             }
-            .disabled(model.updateStage == .installing)
-            .padding(.top, 12)
         }
-        .padding(14)
+        .padding(16)
         .frame(width: Self.width)
         .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).elevation(.panel, t, radius: Metric.Radius.panel))
         .accessibilityElement(children: .contain)

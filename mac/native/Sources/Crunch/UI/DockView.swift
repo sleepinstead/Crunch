@@ -273,6 +273,7 @@ struct ToastsView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         VStack(spacing: 6) {
+            if let v = model.updatedTo { WhatsNewToast(version: v).transition(.opacity.combined(with: .offset(y: 4))) }
             ForEach(model.toasts) { t in
                 HStack(spacing: 8) {
                     if t.error { Circle().fill(Color.hex(0xF87171)).frame(width: 6, height: 6) }
@@ -289,6 +290,37 @@ struct ToastsView: View {
             }
         }
         .onHover { model.toastsHeld = $0 }
-        .chrome(!model.toasts.isEmpty)
+        .chrome(!model.toasts.isEmpty || model.updatedTo != nil)
+    }
+}
+
+/// After an update: what's new?
+private struct WhatsNewToast: View {
+    let version: String
+    @EnvironmentObject var model: AppModel
+    @State private var hover = false
+    var body: some View {
+        // Toasts are the interface's opposite: dark on light, light on dark.
+        let dark = model.tone.dark
+        let ink = dark ? Color.hex(0x171717) : Color.hex(0xFAFAFA)
+        HStack(spacing: 10) {
+            Text("Updated to Crunch \(version)").foregroundStyle(ink)
+            Button(action: model.showWhatsNew) {
+                Text("See what’s new").font(.jakarta(TypeSize.body, 600)).foregroundStyle(ink)
+                    .padding(.horizontal, 10).frame(height: 26)
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(ink.opacity(hover ? 0.24 : 0.15)))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(Plain(radius: Metric.Radius.inner))
+            .onHover { hover = $0 }
+            Button(action: model.closeWhatsNew) { Icon("X", size: 14).foregroundStyle(ink.opacity(0.6)).frame(width: 22, height: 26).contentShape(Rectangle()) }
+                .buttonStyle(Plain(radius: Metric.Radius.inner))
+                .accessibilityLabel("Dismiss")
+        }
+        .font(.jakarta(TypeSize.body, 500))
+        .fixedSize()
+        .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.popover).fill(dark ? Color.hex(0xF2F2F1) : Color.hex(0x171717)).elevation(.popup, dark: dark))
+        .accessibilityElement(children: .contain)
     }
 }

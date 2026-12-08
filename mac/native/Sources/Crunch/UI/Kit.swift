@@ -18,27 +18,29 @@ struct BtnStyle: PrimitiveButtonStyle {
     var small = false
     /// The tour's larger buttons.
     var large = false
+    /// As wide as it is given, rather than its label.
+    var fill = false
     /// A fixed keyboard-focus id, for views that react to it (FocusWithin).
     var focusId: String?
 
     func makeBody(configuration: Configuration) -> some View {
         Button(configuration)
-            .buttonStyle(BtnLook(kind: kind, small: small, large: large))
+            .buttonStyle(BtnLook(kind: kind, small: small, large: large, fill: fill))
             .focusItem(focusId, radius: large ? 10 : 8, activate: configuration.trigger)
     }
 }
 
 private struct BtnLook: ButtonStyle {
-    let kind: BtnKind, small: Bool, large: Bool
+    let kind: BtnKind, small: Bool, large: Bool, fill: Bool
     @Environment(\.tone) private var t
     @Environment(\.isEnabled) private var enabled
 
     func makeBody(configuration: Configuration) -> some View {
-        StyleBody(configuration: configuration, kind: kind, small: small, large: large, t: t, enabled: enabled)
+        StyleBody(configuration: configuration, kind: kind, small: small, large: large, fill: fill, t: t, enabled: enabled)
     }
     private struct StyleBody: View {
         let configuration: Configuration
-        let kind: BtnKind, small: Bool, large: Bool, t: Tone, enabled: Bool
+        let kind: BtnKind, small: Bool, large: Bool, fill: Bool, t: Tone, enabled: Bool
         @State private var hover = false
         var body: some View {
             let r: CGFloat = large ? Metric.Radius.group : Metric.Radius.field
@@ -46,7 +48,7 @@ private struct BtnLook: ButtonStyle {
             let on = hover && enabled
             let label = configuration.label
                 .lineLimit(1)
-                .fixedSize()
+                .fixedSize(horizontal: !fill, vertical: true)
                 .font(.jakarta(large ? 14 : small ? 12 : 13, large ? 600 : 500))
                 .padding(.horizontal, large ? 14 : small ? 10 : 12)
                 .frame(height: large ? Metric.large : small ? Metric.small : Metric.control)

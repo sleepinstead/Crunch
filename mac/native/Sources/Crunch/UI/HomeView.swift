@@ -1,8 +1,8 @@
 import AppKit
 import SwiftUI
 
-// The home page: every canvas as a rounded square preview with its name and when it was last used,
-// after a big plus that makes a new one.
+// The home page: every canvas as a rounded square preview, its name and when it was last used on it
+// while pointed at, after a big plus that makes a new one.
 
 struct HomeView: View {
     let size: CGSize
@@ -10,19 +10,18 @@ struct HomeView: View {
     @Environment(\.tone) private var t
 
     private var ground: Color { t.dark ? .hex(0x191919) : .hex(0xF7F7F6) }
-    /// Side margins: the cards keep to a comfortable width on a big screen.
-    private var margin: CGFloat { max(40, (size.width - 1240) / 2) }
+    private static let margin: CGFloat = 32
 
     var body: some View {
         ZStack(alignment: .top) {
             ground
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 190, maximum: 290), spacing: 28, alignment: .top)], alignment: .leading, spacing: 32) {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24, alignment: .top)], alignment: .leading, spacing: 24) {
                         NewCanvasCard()
                         ForEach(model.recent) { CanvasCard(project: $0) }
                     }
-                    .padding(.horizontal, margin).padding(.top, 96).padding(.bottom, 56)
+                    .padding(.horizontal, Self.margin).padding(.top, 96).padding(.bottom, 56)
                     .frame(maxWidth: .infinity, minHeight: size.height, alignment: .topLeading)
                     // A click between the cards finishes renaming.
                     .background(PressArea(onClick: { _, _ in model.window?.makeFirstResponder(nil) }))
@@ -77,22 +76,19 @@ private struct NewCanvasCard: View {
     @Environment(\.tone) private var t
     @State private var hover = false
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            let shape = RoundedRectangle(cornerRadius: Card.radius, style: .continuous)
-            Button { model.newBoard() } label: {
-                shape.fill(hover ? t.surfaceHover : t.surface)
-                    .overlay(shape.strokeBorder(hover ? t.borderStrong : t.border, lineWidth: 1))
-                    .overlay(Icon("Plus", size: 56).foregroundStyle(hover ? t.text : t.text3))
-                    .aspectRatio(1, contentMode: .fit)
-                    .contentShape(shape)
-            }
-            .buttonStyle(PressLook())
-            .focusItem("canvas-new", group: Card.group, radius: Card.radius, activate: { model.newBoard() }, onKey: { Card.rows($0, "canvas-new", model.chrome) })
-            .onHover { hover = $0 }
-            .animation(.easeOut(duration: 0.12), value: hover)
-            .accessibilityLabel("New canvas")
-            Text("New canvas").font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(t.text).accessibilityHidden(true)
+        let shape = RoundedRectangle(cornerRadius: Card.radius, style: .continuous)
+        Button { model.newBoard() } label: {
+            shape.fill(hover ? t.surfaceHover : t.surface)
+                .overlay(shape.strokeBorder(hover ? t.borderStrong : t.border, lineWidth: 1))
+                .overlay(Icon("Plus", size: 56).foregroundStyle(hover ? t.text : t.text3))
+                .aspectRatio(1, contentMode: .fit)
+                .contentShape(shape)
         }
+        .buttonStyle(PressLook())
+        .focusItem("canvas-new", group: Card.group, radius: Card.radius, activate: { model.newBoard() }, onKey: { Card.rows($0, "canvas-new", model.chrome) })
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .accessibilityLabel("New canvas")
     }
 
     private struct PressLook: ButtonStyle {
@@ -108,43 +104,56 @@ private struct CanvasCard: View {
     @ObservedObject private var previews = CanvasPreviews.shared
     @Environment(\.tone) private var t
     @State private var hover = false
+    /// The pointer is on ⋯.
+    @State private var moreHover = false
     @State private var frame: CGRect = .zero
 
+    private var dark: Bool { Colors.isDark(project.bgColor) }
+    private var ink: Color { dark ? .white : .hex(0x191919) }
+    private var more: Bool { moreHover || menuOpen }
+    /// The canvas's colour, darkened by this much (lightened, if it is dark).
+    private func ground(_ k: Double) -> Color {
+        let c = Colors.rgb(project.bgColor) ?? (1, 1, 1), to = dark ? 1.0 : 0.0
+        func mix(_ v: Double) -> Double { v + (to - v) * k }
+        return Color(.sRGB, red: mix(c.0), green: mix(c.1), blue: mix(c.2))
+    }
     private var key: String { "canvas-\(project.id)" }
     private var menuOpen: Bool { model.menu?.kind == "card" && model.menu?.projectId == project.id }
     private func menu(_ p: CGPoint) { model.menu = ContextMenuState(point: p, world: .zero, kind: "card", projectId: project.id) }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            picture
-            VStack(alignment: .leading, spacing: 3) {
-                Group {
-                    if model.renameId == project.id {
-                        InlineField(text: project.name, font: Fonts.jakarta(size: TypeSize.emphasis, weight: 600), minWidth: 60, maxWidth: 260, color: NSColor(t.text)) { model.rename(board: project.id, to: $0) }
-                            .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(t.surface))
-                            .insetRing(t.accent, radius: Metric.Radius.sm)
-                            .padding(.horizontal, -6).padding(.vertical, -1)
-                    } else {
-                        Text(project.name).font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(t.text).lineLimit(1).truncationMode(.tail)
-                            .allowsHitTesting(false)
-                            .background(PressArea(onClick: { n, _ in if n >= 2 { model.renameId = project.id } }, onMenu: menu))
-                    }
-                }
-                .frame(height: 18)
-                TimelineView(.periodic(from: .now, by: 30)) { _ in
-                    Text(CanvasTime.label(project.usedAt)).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).lineLimit(1)
-                }
-            }
-        }
+        picture
         .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
         .onHover { hover = $0 }
         .accessibilityElement(children: .contain)
     }
 
+    /// The canvas's name and when it was last used, over the bottom of its picture while it is pointed
+    /// at or has the keyboard.
+    private var caption: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if model.renameId == project.id {
+                InlineField(text: project.name, font: Fonts.jakarta(size: TypeSize.emphasis, weight: 600), minWidth: 60, maxWidth: 180, color: NSColor(ink)) { model.rename(board: project.id, to: $0) }
+                    .padding(.horizontal, 6).padding(.vertical, 1)
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(Color.hex(project.bgColor)))
+                    .insetRing(t.accent, radius: Metric.Radius.sm)
+                    .padding(.horizontal, -6).padding(.vertical, -1)
+            } else {
+                Text(project.name).font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(ink).lineLimit(1).truncationMode(.tail)
+                    .allowsHitTesting(false)
+            }
+            TimelineView(.periodic(from: .now, by: 30)) { _ in
+                Text(CanvasTime.label(project.usedAt)).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(ink.opacity(0.7)).lineLimit(1)
+            }
+            .allowsHitTesting(false)
+        }
+        .modifier(Glow(color: ground(0.06)))
+        .padding(16)
+    }
+
     private var picture: some View {
         let shape = RoundedRectangle(cornerRadius: Card.radius, style: .continuous)
-        let lit = hover || menuOpen
+        let lit = hover || menuOpen || model.renameId == project.id
         return Color.hex(project.bgColor)
             .overlay {
                 if let img = previews.images[project.id] {
@@ -153,19 +162,33 @@ private struct CanvasCard: View {
             }
             .animation(.easeOut(duration: 0.2), value: previews.images[project.id] == nil)
             .aspectRatio(1, contentMode: .fit)
+            .overlay { FocusReader(id: key) { focused, visible in (dark ? Color.white : .black).opacity(lit || (focused && visible) ? 0.06 : 0) } }
             .clipShape(shape)
             .overlay(shape.strokeBorder(Color(white: 0.5, opacity: lit ? 0.4 : 0.22), lineWidth: 1))
             .elevation(.panel, dark: t.dark, on: lit)
             .allowsHitTesting(false)
             // The card's own clicks; the ⋯ button above keeps its own.
-            .background(PressArea(onClick: { _, _ in model.open(board: project.id) }, onMenu: menu))
+            .background(PressArea(onClick: { _, _ in
+                // While its name is being typed, a click finishes that.
+                if model.renameId == project.id { model.window?.makeFirstResponder(nil) } else { model.open(board: project.id) }
+            }, onMenu: menu))
+            .overlay(alignment: .bottomLeading) { FocusReader(id: key) { focused, visible in caption.opacity(lit || (focused && visible) ? 1 : 0) } }
             .overlay(alignment: .topTrailing) {
                 if lit {
-                    IconButton(icon: "Ellipsis") { menu(CGPoint(x: frame.maxX - 40, y: frame.minY + 46)) }
-                        .background(RoundedRectangle(cornerRadius: Metric.Radius.icon).fill(t.surface).elevation(.raised, t, radius: Metric.Radius.icon))
-                        .padding(10)
-                        .accessibilityLabel("More for \(project.name)")
-                        .transition(.opacity)
+                    Button { menu(CGPoint(x: frame.maxX - 40, y: frame.minY + 46)) } label: {
+                        Icon("Ellipsis", size: 22).foregroundStyle(ink)
+                            .modifier(Glow(color: more ? .clear : ground(0.06)))
+                            .frame(width: 34, height: 34)
+                            .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(ground(0.15).opacity(more ? 1 : 0)))
+                            .contentShape(Rectangle())
+                            .animation(.easeOut(duration: 0.12), value: more)
+                    }
+                    .buttonStyle(Plain(radius: Metric.Radius.group))
+                    .onHover { moreHover = $0 }
+                    .onDisappear { moreHover = false }
+                    .padding(10)
+                    .accessibilityLabel("More for \(project.name)")
+                    .transition(.opacity)
                 }
             }
             .animation(.easeOut(duration: 0.12), value: lit)
@@ -185,6 +208,14 @@ private struct CanvasCard: View {
             .accessibilityAction(named: "Rename") { model.renameId = project.id }
             .accessibilityAction(named: "Duplicate") { model.duplicate(board: project.id) }
             .accessibilityAction(named: "Delete") { model.confirmDelete = project }
+    }
+}
+
+/// Readable over any picture: the canvas's own colour glows behind it.
+private struct Glow: ViewModifier {
+    let color: Color
+    func body(content: Content) -> some View {
+        content.shadow(color: color, radius: 1).shadow(color: color, radius: 2).shadow(color: color, radius: 4).shadow(color: color, radius: 8)
     }
 }
 

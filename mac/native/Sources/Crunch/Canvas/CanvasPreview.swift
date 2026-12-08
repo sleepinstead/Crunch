@@ -54,7 +54,7 @@ final class CanvasPreviews: ObservableObject {
     /// a canvas with little on it would look.
     private static func fit(_ items: [CanvasItem]) -> BoardView {
         let b = Geo.boundsOf(items) ?? .zero
-        let longest = Double(max(b.width, b.height)) * 1.14
+        let longest = Double(max(b.width, b.height)) * 1.1
         let z = points / max(longest, 700)
         return BoardView(x: points / 2 - b.midX * z, y: points / 2 - b.midY * z, zoom: z)
     }

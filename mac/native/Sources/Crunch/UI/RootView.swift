@@ -63,7 +63,7 @@ struct RootView: View {
                         .transition(model.motion == 0 ? .opacity : .opacity.combined(with: .scale(scale: 1.02)))
                 }
 
-                ToastsView().frame(width: g.size.width).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 74)
+                ToastsView().inFocusScope(model.chrome).frame(width: g.size.width).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, model.home ? 24 : 74)
 
                 TrashPanel(size: g.size)
 

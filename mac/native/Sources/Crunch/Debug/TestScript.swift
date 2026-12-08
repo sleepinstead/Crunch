@@ -250,6 +250,7 @@ enum TestScript {
             let stage = args.count > 2 ? args[2] : "available"
             model.updateStage = ["downloading": .downloading(42), "ready": .ready, "installing": .installing, "failed": .failed("You're offline, or GitHub can't be reached right now.")][stage] ?? .available
             model.updateShown = true
+        case "updated": model.updatedTo = arg
         case "notemenu": model.noteMenu = arg.isEmpty ? nil : arg
         case "pasteurl":
             let pb = NSPasteboard(name: .init("crunch-test-\(UUID().uuidString)"))

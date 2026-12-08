@@ -62,6 +62,8 @@ final class AppModel: ObservableObject {
     @Published var updateVersion: String?
     @Published var updateStage = UpdateStage.available
     @Published var updateShown = false
+    /// Just updated to this version: the toast that offers what's new is showing.
+    @Published var updatedTo: String?
     private var updatePoll: Timer?
     private var updateTimer: Timer?
     @Published var menu: ContextMenuState?
@@ -161,6 +163,7 @@ final class AppModel: ObservableObject {
         if !UserDefaults.standard.bool(forKey: "crunch.onboarded") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.tour = true }
         }
+        noticeNewVersion()
         // Updates: look a few seconds after launch and, when they are automatic, every six hours
         // after that. Offline or any failure stays silent.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.checkForUpdateQuietly() }
@@ -475,6 +478,8 @@ final class AppModel: ObservableObject {
 
     private func showUpdate(_ on: Bool) {
         let was = updateShown
+        // One at a time: a newer version matters more.
+        if on, updatedTo != nil { closeWhatsNew() }
         withAnimation(Ease.standard(on ? 0.2 : 0.14, motion: motion)) { updateShown = on }
         if on, !was, let version = updateVersion { announceUpdate("Crunch \(version) \(updateStage == .ready ? "is ready to install" : "is available").") }
     }
@@ -530,6 +535,49 @@ final class AppModel: ObservableObject {
         updater.cancel()
         updateVersion = nil
         updateStage = .available
+    }
+
+    /// Not this version: it isn't offered again (Check for Updates still finds it).
+    func skipUpdate() {
+        guard let version = updateVersion, updateStage != .installing else { return }
+        change(["skippedVersion": version]) { $0.skippedVersion = version }
+        showUpdate(false)
+        updater.cancel()
+        updateVersion = nil
+        updateStage = .available
+    }
+
+    /// The first launch of a newer version: offer to show what's new, for a while.
+    private func noticeNewVersion() {
+        let key = "crunch.lastVersion", now = updater.current, store = UserDefaults.standard
+        let before = store.string(forKey: key)
+        store.set(now, forKey: key)
+        // A version too old to have kept the number still counts; a first install doesn't.
+        guard now != "0.0.0", before.map({ Updater.newer(now, than: $0) }) ?? store.bool(forKey: "crunch.onboarded") else { return }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in
+            guard let self else { return }
+            withAnimation(Ease.popup(true, motion: self.motion)) { self.updatedTo = now }
+            self.announceUpdate("Crunch was updated to \(now).")
+            self.hideWhatsNew(after: 15)
+        }
+    }
+
+    private func hideWhatsNew(after s: Double) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + s) { [weak self] in
+            guard let self, self.updatedTo != nil else { return }
+            if self.toastsHeld { self.hideWhatsNew(after: 2) } else { self.closeWhatsNew() }
+        }
+    }
+
+    func closeWhatsNew() {
+        // It goes from under the pointer, which then never leaves it.
+        toastsHeld = false
+        withAnimation(Ease.popup(false, motion: motion)) { updatedTo = nil }
+    }
+
+    func showWhatsNew() {
+        if let v = updatedTo, let url = URL(string: "https://github.com/sleepinstead/Crunch/releases/tag/v\(v)") { NSWorkspace.shared.open(url) }
+        closeWhatsNew()
     }
 
     /// Install the downloaded update and restart into it.

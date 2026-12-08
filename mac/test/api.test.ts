@@ -174,6 +174,77 @@ test('a text layer keeps only a known font family', async () => {
   assert.equal(items.find((i: { id: string }) => i.id === 'fam2').fontFamily, null);
 });
 
+test('an image keeps its own corners and shadow, through trash, restore and duplicating', async () => {
+  const asset = (await s.call('POST', '/api/assets/upload', png(177))).data;
+  const img = (id: string, extra: Record<string, unknown> = {}) => ({ id, projectId: project, kind: 'image', assetId: asset.id, x: 0, y: 0, w: 10, h: 10, z: 1, ...extra });
+  const get = async (id: string, board = project) =>
+    (await s.call('GET', `/api/projects/${board}/items`)).data.find((i: { id: string }) => i.id === id);
+  await s.call('PUT', '/api/items', [
+    img('c1', { corners: [8, 0, 12.5, 4], shadow: true }),
+    img('c2'),
+    img('c3', { corners: [1, 2, 3], shadow: 'yes' }),
+    img('c4', { corners: [-1, 2, 3, 4], shadow: false }),
+    text('c5', { corners: [4, 4, 4, 4], shadow: true }),
+  ]);
+  assert.deepEqual([(await get('c1')).corners, (await get('c1')).shadow], [[8, 0, 12.5, 4], true]);
+  for (const id of ['c2', 'c3', 'c5']) assert.deepEqual([(await get(id)).corners, (await get(id)).shadow], [null, null]);
+  assert.deepEqual([(await get('c4')).corners, (await get('c4')).shadow], [null, false]);
+  await s.call('DELETE', '/api/items', { ids: ['c1'] });
+  await s.call('POST', '/api/trash/restore', { ids: ['c1'], fallbackProjectId: project });
+  assert.deepEqual([(await get('c1')).corners, (await get('c1')).shadow], [[8, 0, 12.5, 4], true]);
+  const copy = (await s.call('POST', `/api/projects/${project}/duplicate`, {})).data.id;
+  const copied = (await s.call('GET', `/api/projects/${copy}/items`)).data;
+  assert.ok(copied.some((i: { corners: number[]; shadow: boolean }) => i.corners?.[2] === 12.5 && i.shadow));
+  await s.call('DELETE', `/api/projects/${copy}`);
+});
+
+test('a canvas is created with its own look, and keeps only valid values', async () => {
+  const made = await s.call('POST', '/api/projects', {
+    name: 'Night', pattern: 'lines', bgColor: '#101820', density: 1.4, look: { strength: 1.5, junk: 1 },
+  });
+  assert.equal(made.status, 201);
+  assert.equal(made.data.pattern, 'lines');
+  assert.equal(made.data.bgColor, '#101820');
+  assert.equal(made.data.density, 1.4);
+  assert.deepEqual(made.data.look, { strength: 1.5 });
+  const bad = (await s.call('PATCH', `/api/projects/${made.data.id}`, { pattern: 'zigzag', look: { strength: 99 } })).data;
+  assert.equal(bad.pattern, 'lines');
+  assert.equal(bad.look, null);
+  await s.call('DELETE', `/api/projects/${made.data.id}`);
+});
+
+test('opening a canvas records when it was used; other changes keep that time', async () => {
+  const used = (await s.call('PATCH', `/api/projects/${project}`, { used: true })).data.usedAt;
+  assert.ok(Math.abs(Date.now() - used) < 5000);
+  await new Promise((r) => setTimeout(r, 20));
+  assert.equal((await s.call('PATCH', `/api/projects/${project}`, { density: 1 })).data.usedAt, used);
+});
+
+test('a canvas duplicates with its layers and groups', async () => {
+  const from = (await s.call('POST', '/api/projects', { name: 'Original', look: { strength: 0.5 } })).data.id;
+  await s.call('PUT', '/api/groups', [{ id: 'dup-g', name: 'Hero', projectId: from }]);
+  await s.call('PUT', '/api/items', [
+    { ...text('dup1'), projectId: from, groupId: 'dup-g' },
+    { ...text('dup2', { note: { color: 'blue' } }), projectId: from },
+  ]);
+  const copy = await s.call('POST', `/api/projects/${from}/duplicate`, {});
+  assert.equal(copy.status, 201);
+  assert.equal(copy.data.name, 'Original copy');
+  assert.deepEqual(copy.data.look, { strength: 0.5 });
+  const items = (await s.call('GET', `/api/projects/${copy.data.id}/items`)).data;
+  const groups = (await s.call('GET', `/api/projects/${copy.data.id}/groups`)).data;
+  assert.equal(items.length, 2);
+  assert.ok(!items.some((i: { id: string }) => i.id.startsWith('dup')));
+  assert.equal(items.filter((i: { note: unknown }) => i.note).length, 1);
+  assert.equal(groups.length, 1);
+  assert.notEqual(groups[0].id, 'dup-g');
+  assert.ok(items.some((i: { groupId: string }) => i.groupId === groups[0].id));
+  assert.equal((await s.call('GET', `/api/projects/${from}/items`)).data.length, 2);
+  assert.equal((await s.call('POST', '/api/projects/nope/duplicate', {})).status, 404);
+  await s.call('DELETE', `/api/projects/${from}`);
+  await s.call('DELETE', `/api/projects/${copy.data.id}`);
+});
+
 test('deleting a board keeps its text and images in Recently deleted', async () => {
   const board = (await s.call('POST', '/api/projects', { name: 'Doomed' })).data.id;
   const asset = (await s.call('POST', '/api/assets/upload', png(1))).data;

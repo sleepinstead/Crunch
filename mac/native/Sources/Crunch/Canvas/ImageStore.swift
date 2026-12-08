@@ -81,6 +81,15 @@ final class ImageStore {
         queue.addOperation(op)
     }
 
+    /// A still picture, decoded here and now (off the main thread) or from the cache.
+    func still(_ src: String, size: Int) -> CGImage? {
+        let k = key(src, size, false) as NSString
+        if let p = cache.object(forKey: k) { return p.still }
+        guard let p = decode(src, size: size, animated: false) else { return nil }
+        cache.setObject(p, forKey: k, cost: p.cost)
+        return p.still
+    }
+
     private func decode(_ src: String, size: Int, animated: Bool) -> Picture? {
         guard let url = fileURL(src) else { return nil }
         guard let source = CGImageSourceCreateWithURL(url as CFURL, [kCGImageSourceShouldCache: false] as CFDictionary) else {

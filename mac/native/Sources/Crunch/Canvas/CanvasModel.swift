@@ -16,9 +16,11 @@ struct BoardView: Codable, Equatable {
 /// The board the canvas shows: its pattern, colour, density and saved view.
 struct Board: Equatable {
     var id: String
-    var pattern: String  // dots | grid | plain
+    var pattern: String  // dots | grid | lines | plain
     var bgColor: String
     var density: Double
+    /// How strong the pattern's marks are (1: as usual).
+    var strength = 1.0
     var view: BoardView
 }
 
@@ -52,6 +54,10 @@ struct CanvasItem: Codable, Equatable {
     var fontFamily: String? = nil
     /// A text layer drawn as a sticky note (Canvas/StickyNote.swift); nil for plain text.
     var note: NoteStyle? = nil
+    /// An image's corner radii, clockwise from the top left; nil: as in Settings.
+    var corners: [Double]? = nil
+    /// Whether an image has a shadow; nil: as in Settings.
+    var shadow: Bool? = nil
     var groupId: String?
     var name: String?
     var locked: Bool?
@@ -78,6 +84,9 @@ struct CanvasItem: Codable, Equatable {
     var isNote: Bool { isText && note != nil }
     var degrees: Double { rotation ?? 0 }
 
+    /// An image's corner radii, given the one in Settings.
+    func radii(_ usual: Double) -> [Double] { isText ? [0, 0, 0, 0] : corners?.count == 4 ? corners! : [usual, usual, usual, usual] }
+
     /// Axis-aligned bounds, rotation included.
     var bounds: CGRect {
         let r = degrees * .pi / 180
@@ -85,6 +94,25 @@ struct CanvasItem: Codable, Equatable {
         let c = abs(cos(r)), s = abs(sin(r))
         let bw = w * c + h * s, bh = w * s + h * c
         return CGRect(x: x + w / 2 - bw / 2, y: y + h / 2 - bh / 2, width: bw, height: bh)
+    }
+}
+
+extension CGPath {
+    /// A rectangle (y down) with a radius per corner, clockwise from the top left. Radii too big for
+    /// a side shrink together until they fit, as in Figma.
+    static func rounded(_ r: CGRect, _ radii: [Double]) -> CGPath {
+        let p = CGMutablePath()
+        guard r.width > 0, r.height > 0, radii.count == 4 else { p.addRect(r); return p }
+        var k = 1.0
+        for (a, b, side) in [(0, 1, r.width), (1, 2, r.height), (2, 3, r.width), (3, 0, r.height)] where radii[a] + radii[b] > side { k = min(k, side / (radii[a] + radii[b])) }
+        let q = radii.map { CGFloat(max(0, $0 * k)) }
+        p.move(to: CGPoint(x: r.minX + q[0], y: r.minY))
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.maxY), radius: q[1])
+        p.addArc(tangent1End: CGPoint(x: r.maxX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.maxY), radius: q[2])
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.maxY), tangent2End: CGPoint(x: r.minX, y: r.minY), radius: q[3])
+        p.addArc(tangent1End: CGPoint(x: r.minX, y: r.minY), tangent2End: CGPoint(x: r.maxX, y: r.minY), radius: q[0])
+        p.closeSubpath()
+        return p
     }
 }
 
@@ -198,6 +226,18 @@ enum CanvasAPI {
             let e = write("PUT", "api/groups", body)
             DispatchQueue.main.async { done(e) }
         }
+    }
+
+    /// Change a canvas and block until it is saved (at most a second), for quitting.
+    static func saveProject(_ id: String, _ patch: [String: Any]) {
+        var req = URLRequest(url: origin.appendingPathComponent("api/projects/\(id)"))
+        req.httpMethod = "PATCH"
+        req.setValue("1", forHTTPHeaderField: "X-Crunch")
+        req.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        req.httpBody = try? JSONSerialization.data(withJSONObject: patch)
+        let done = DispatchSemaphore(value: 0)
+        URLSession.shared.dataTask(with: req) { _, _, _ in done.signal() }.resume()
+        _ = done.wait(timeout: .now() + 1)
     }
 
     /// `wait`: block until saved (at most a second), for quitting.

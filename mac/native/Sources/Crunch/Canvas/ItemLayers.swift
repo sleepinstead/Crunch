@@ -48,8 +48,11 @@ final class ImageItemLayer: ItemLayer {
     private var loadedSize = 0
     private var requested = 0
     private var animatedShown = false
-    private var radius = 0.0
-    private var shadowOn = false
+    /// The corners and shadow in Settings, for an image without its own.
+    private var usualRadius = 0.0
+    private var usualShadow = false
+    /// Corners that differ from each other.
+    private var cornerMask: CAShapeLayer?
 
     override init(item: CanvasItem) {
         super.init(item: item)
@@ -80,26 +83,37 @@ final class ImageItemLayer: ItemLayer {
             loadedSize = 0
             requested = 0
         }
-        layoutShadows()
+        layoutShape()
     }
 
     override func appearance(radius: Double, shadow: Bool, dark: Bool) {
-        self.radius = radius
-        shadowOn = shadow
-        picture.cornerRadius = radius
-        picture.masksToBounds = radius > 0
-        layoutShadows()
+        usualRadius = radius
+        usualShadow = shadow
+        layoutShape()
     }
 
-    private func layoutShadows() {
+    private func layoutShape() {
+        let radii = item.radii(usualRadius)
+        if radii.allSatisfy({ $0 == radii[0] }) {
+            if cornerMask != nil { picture.mask = nil; cornerMask = nil }
+            picture.cornerRadius = min(radii[0], min(bounds.width, bounds.height) / 2)
+            picture.masksToBounds = radii[0] > 0
+        } else {
+            let m = cornerMask ?? CAShapeLayer()
+            m.actions = ["path": NSNull()]
+            m.path = .rounded(CGRect(origin: .zero, size: bounds.size), radii)
+            if cornerMask == nil { cornerMask = m; picture.mask = m }
+            picture.cornerRadius = 0
+        }
+        let shadowOn = item.shadow ?? usualShadow
         // 0 10px 28px -10px rgba(0,0,0,.28): the spread shrinks the shape by 10 on every side.
         if shadowOn {
             let inner = bounds.insetBy(dx: min(10, bounds.width / 2), dy: min(10, bounds.height / 2))
-            shadowPath = CGPath(roundedRect: inner, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            shadowPath = .rounded(inner, radii)
             shadowOffset = CGSize(width: 0, height: 10)
             shadowRadius = 14
             shadowOpacity = 0.28
-            softShadow.shadowPath = CGPath(roundedRect: bounds, cornerWidth: radius, cornerHeight: radius, transform: nil)
+            softShadow.shadowPath = .rounded(bounds, radii)
             softShadow.shadowOpacity = 0.08
         } else {
             shadowOpacity = 0
@@ -220,6 +234,19 @@ final class TextItemLayer: ItemLayer {
     }
 
     fileprivate func drawText(in ctx: CGContext) {
+        ctx.saveGState()
+        // The layer's drawing space may have y up; the text is placed from the top.
+        if !ink.contentsAreFlipped() {
+            ctx.translateBy(x: 0, y: ink.bounds.height)
+            ctx.scaleBy(x: 1, y: -1)
+        }
+        ctx.translateBy(x: pad, y: pad)
+        Self.draw(item, dark: dark, in: ctx)
+        ctx.restoreGState()
+    }
+
+    /// The text from its box's top left corner, y down.
+    static func draw(_ item: CanvasItem, dark: Bool, in ctx: CGContext) {
         let size = item.fontSize ?? 24
         let weight = item.fontWeight ?? 500
         let color: CGColor = item.color.map { Colors.cg($0) } ?? (dark ? Colors.cg("#EDEDEC") : Colors.cg("#191919"))
@@ -232,19 +259,12 @@ final class TextItemLayer: ItemLayer {
         let lineHeight = 1.25 * size
         let ascent = CTFontGetAscent(font), descent = CTFontGetDescent(font)
         let halfLeading = (lineHeight - (ascent + descent)) / 2
-        let p = pad, h = ink.bounds.height
         ctx.saveGState()
-        // The layer's drawing space has y up (CoreText's own); lines are placed from the box's top.
-        if ink.contentsAreFlipped() {
-            ctx.translateBy(x: 0, y: h)
-            ctx.scaleBy(x: 1, y: -1)
-        }
-        ctx.textMatrix = .identity
+        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         let lines = (item.text ?? "").components(separatedBy: "\n")
         for (i, text) in lines.enumerated() {
             let line = CTLineCreateWithAttributedString(NSAttributedString(string: text, attributes: attrs))
-            let baselineFromTop = p + Double(i) * lineHeight + halfLeading + ascent
-            ctx.textPosition = CGPoint(x: p, y: h - baselineFromTop)
+            ctx.textPosition = CGPoint(x: 0, y: Double(i) * lineHeight + halfLeading + ascent)
             CTLineDraw(line, ctx)
         }
         ctx.restoreGState()

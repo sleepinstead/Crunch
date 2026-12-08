@@ -39,6 +39,7 @@ final class PatternLayer: StillLayer {
     private var kind = "plain"
     private var dark = false
     private var density = 1.0
+    private var strength = 1.0
     private var origin = CGPoint.zero  // where the board's (0, 0), a dot or a grid crossing, is on screen
     private var zoom = 1.0
     private var drawn: Block?          // the block `mark` shows now; nil while it is a single dot
@@ -58,13 +59,14 @@ final class PatternLayer: StillLayer {
     override init(layer: Any) { super.init(layer: layer) }
     required init?(coder: NSCoder) { fatalError() }
 
-    func configure(pattern: String, bgHex: String, density d: Double) {
-        kind = pattern
-        dark = Colors.isDark(bgHex)
-        density = d > 0 ? d : 1
-        rows.isHidden = pattern != "dots"
-        vLines.isHidden = pattern != "grid"
-        hLines.isHidden = pattern != "grid"
+    func configure(_ b: Board) {
+        kind = b.pattern
+        dark = Colors.isDark(b.bgColor)
+        density = b.density > 0 ? b.density : 1
+        strength = b.strength
+        rows.isHidden = kind != "dots"
+        vLines.isHidden = kind != "grid"
+        hLines.isHidden = kind != "grid" && kind != "lines"
         layoutPattern()
     }
 
@@ -86,11 +88,36 @@ final class PatternLayer: StillLayer {
         let look = Self.look(at: zoom)
         if kind == "dots" {
             let d = look.dot * min(1, pow(density, -0.3))
-            layoutDots(step: Self.dotStep / spread * zoom, diameter: d, ink: look.ink)
-        } else if kind == "grid" {
+            layoutDots(step: Self.dotStep / spread * zoom, diameter: d, ink: min(1, look.ink * strength))
+        } else if kind == "grid" || kind == "lines" {
             // Lines follow the dots: half their width, and stronger or fainter in step with them.
             let at100 = Self.look(at: 1)
-            layoutGrid(step: Self.gridStep / spread * zoom, width: look.dot / 2, ink: (dark ? 0.07 : 0.065) * look.ink / at100.ink)
+            layoutGrid(step: Self.gridStep / spread * zoom, width: look.dot / 2, ink: min(1, Self.lineInk(kind, dark: dark) * strength * look.ink / at100.ink))
+        }
+    }
+
+    /// Ruled lines alone are a little stronger than a grid's.
+    private static func lineInk(_ kind: String, dark: Bool) -> Double { (dark ? 0.07 : 0.065) * (kind == "lines" ? 1.5 : 1) }
+
+    /// The pattern as a picture (previews of a canvas), `scale` times its size at 100%. Marks that
+    /// would crowd together are thinned out, every second one at a time.
+    static func draw(_ b: Board, in ctx: CGContext, size: CGSize, scale: CGFloat) {
+        let dark = Colors.isDark(b.bgColor), spread = pow(b.density > 0 ? b.density : 1, 0.8)
+        var step = (b.pattern == "dots" ? dotStep : gridStep) / spread * Double(scale)
+        while step < 7 { step *= 2 }
+        let ox = (size.width / 2).truncatingRemainder(dividingBy: step), oy = (size.height / 2).truncatingRemainder(dividingBy: step)
+        switch b.pattern {
+        case "dots":
+            let d = max(0.9, 2 * min(1.2, Double(scale)))
+            ctx.setFillColor(CGColor(gray: dark ? 1 : 0, alpha: min(1, 0.25 * b.strength)))
+            for x in stride(from: ox, through: size.width, by: step) {
+                for y in stride(from: oy, through: size.height, by: step) { ctx.fillEllipse(in: CGRect(x: x - d / 2, y: y - d / 2, width: d, height: d)) }
+            }
+        case "grid", "lines":
+            ctx.setFillColor(CGColor(gray: dark ? 1 : 0, alpha: min(1, lineInk(b.pattern, dark: dark) * b.strength)))
+            for y in stride(from: oy, through: size.height, by: step) { ctx.fill(CGRect(x: 0, y: y - 0.5, width: size.width, height: 1)) }
+            if b.pattern == "grid" { for x in stride(from: ox, through: size.width, by: step) { ctx.fill(CGRect(x: x - 0.5, y: 0, width: 1, height: size.height)) } }
+        default: break
         }
     }
 

@@ -10,6 +10,19 @@ struct Project: Codable, Equatable, Identifiable {
     var bgColor: String
     var density: Double
     var view: BoardView
+    /// Its own look, where it differs from the usual.
+    var look: CanvasLook? = nil
+    /// When it was last open (milliseconds).
+    var usedAt: Double? = nil
+
+    var board: Board { Board(id: id, pattern: pattern, bgColor: bgColor, density: density, strength: look?.strength ?? 1, view: view) }
+}
+
+/// What a canvas can have its own way: how strong its pattern is.
+struct CanvasLook: Codable, Equatable {
+    var strength: Double? = nil
+
+    static func json(strength: Double) -> [String: Any] { strength == 1 ? [:] : ["strength": strength] }
 }
 
 struct Asset: Decodable {
@@ -77,13 +90,17 @@ enum LibraryAPI {
 
     // Boards
     static func projects() async throws -> [Project] { try await get("api/projects", as: [Project].self) }
-    static func createProject(_ name: String) async throws -> Project {
-        try JSONDecoder().decode(Project.self, from: try await request("POST", "api/projects", json: ["name": name]))
+    static func createProject(_ fields: [String: Any]) async throws -> Project {
+        try JSONDecoder().decode(Project.self, from: try await request("POST", "api/projects", json: fields))
     }
+    static func duplicateProject(_ id: String) async throws -> Project {
+        try JSONDecoder().decode(Project.self, from: try await request("POST", "api/projects/\(id)/duplicate", json: [:] as [String: Any]))
+    }
+    /// A canvas's layers, as the library sends them.
+    static func itemsData(_ id: String) async throws -> Data { try await request("GET", "api/projects/\(id)/items") }
     static func updateProject(_ id: String, _ patch: [String: Any]) async throws {
         _ = try await request("PATCH", "api/projects/\(id)", json: patch)
     }
-    static func reorderProjects(_ ids: [String]) async throws { _ = try await request("POST", "api/projects/reorder", json: ["ids": ids]) }
     static func deleteProject(_ id: String) async throws { _ = try await request("DELETE", "api/projects/\(id)") }
 
     // Settings
@@ -114,8 +131,9 @@ enum LibraryAPI {
     }
 
     // Export and import
-    static func exportLibrary(to dest: URL) async throws {
-        var req = URLRequest(url: origin.appendingPathComponent("api/export"))
+    /// Everything, or one canvas.
+    static func export(canvas id: String? = nil, to dest: URL) async throws {
+        var req = URLRequest(url: origin.appendingPathComponent(id.map { "api/projects/\($0)/export" } ?? "api/export"))
         req.timeoutInterval = 600
         let (tmp, response) = try await URLSession.shared.download(for: req)
         let status = (response as? HTTPURLResponse)?.statusCode ?? 0

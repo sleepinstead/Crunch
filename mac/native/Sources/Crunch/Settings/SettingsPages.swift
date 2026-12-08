@@ -112,7 +112,7 @@ struct GeneralPage: View {
                        value: model.bind(\.sidebarEdge, "sidebarEdge"), options: [("off", "Off"), ("narrow", "At the Edge"), ("wide", "Near the Edge")])
             }
             Section("Help") {
-                SettingsRow(label: SettingsLabel("Welcome tour", "Pasting, snapping, groups and boards.", "sparkles", .orange)) {
+                SettingsRow(label: SettingsLabel("Welcome tour", "Pasting, snapping, groups and canvases.", "sparkles", .orange)) {
                     Button("Show Tour") { model.showMain(); model.panel = nil; model.tour = true }
                 }
                 SettingsRow(label: SettingsLabel("Contact", "Ask, report a bug or share an idea.", "envelope.fill", .green)) {
@@ -152,7 +152,7 @@ struct AppearancePage: View {
         SettingsForm {
             Section {
                 HStack(alignment: .top) {
-                    SettingsLabel("Theme", "Auto follows the board’s color.", "circle.lefthalf.filled", .indigo)
+                    SettingsLabel("Theme", "Auto follows the canvas’s color.", "circle.lefthalf.filled", .indigo)
                     Spacer(minLength: 16)
                     ThemePicker(value: model.bind(\.uiTheme, "uiTheme"), accent: model.settings.accent)
                 }
@@ -396,9 +396,9 @@ struct CanvasPage: View {
                 Choice(label: SettingsLabel("New text size", nil, "textformat.size", .orange),
                        value: model.bind(\.textSize, "textSize"), options: [("small", "Small"), ("medium", "Medium"), ("large", "Large")])
             }
-            Section("New projects") {
+            Section("New canvases") {
                 Choice(label: SettingsLabel("Pattern", nil, "circle.grid.3x3.fill", .hex(0x2AA5B5)),
-                       value: model.bind(\.newPattern, "newPattern"), options: [("dots", "Dots"), ("grid", "Grid"), ("plain", "Plain")])
+                       value: model.bind(\.newPattern, "newPattern"), options: [("dots", "Dots"), ("grid", "Grid"), ("lines", "Lines"), ("plain", "Plain")])
                 SettingsRow(label: SettingsLabel("Background", nil, "paintbrush.fill", .green)) {
                     HStack(spacing: 8) {
                         ForEach(boardSwatches, id: \.self) { c in
@@ -467,7 +467,7 @@ struct LibraryPage: View {
                 SettingsRow(label: SettingsLabel("Export everything", "Everything, in one .crunch file.", "square.and.arrow.up.fill", .blue)) {
                     Button("Export…") { exporting = true; model.exportLibrary(on: nav.window, done: { exporting = false }) }.disabled(exporting)
                 }
-                SettingsRow(label: SettingsLabel("Import a backup", "Adds its boards next to yours.", "square.and.arrow.down.fill", .green)) {
+                SettingsRow(label: SettingsLabel("Import", "Adds a .crunch file’s canvases next to yours.", "square.and.arrow.down.fill", .green)) {
                     Button("Import…") { model.importBackup(on: nav.window, started: { importing = true }, done: { importing = false }) }.disabled(importing)
                 }
             }

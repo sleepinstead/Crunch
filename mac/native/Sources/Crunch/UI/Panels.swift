@@ -24,7 +24,7 @@ struct Drawer<Content: View>: View {
             // Clip the content to the corners first, then draw the surface, hairline and shadow
             // outside it (clipping after the shadow cut it off: the panel vanished on light boards).
             .clipShape(RoundedRectangle(cornerRadius: Metric.Radius.panel))
-            .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).popShadow(t, radius: Metric.Radius.panel))
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).elevation(.panel, t, radius: Metric.Radius.panel))
             .offset(x: shown || motion == 0 ? 0 : w + 28)
             .opacity(shown ? 1 : 0)
             .animation(Ease.drawer(shown, motion: motion), value: shown)
@@ -65,12 +65,24 @@ struct DrawerHeader: View {
 }
 
 extension AppModel {
+    /// One canvas, with its images, as a .crunch file.
+    func exportCanvas(_ id: String) {
+        guard let p = projects.first(where: { $0.id == id }) else { return }
+        if !home, id == activeId { canvas.finishEdit() }
+        let safe = p.name.components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.newlines)).joined(separator: "-").trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        export(canvas: id, name: safe.isEmpty ? "Untitled" : safe, title: "Export Canvas")
+    }
+
+    /// Everything, as a backup.
     func exportLibrary(on host: NSWindow? = nil, done: @escaping () -> Void = {}) {
+        export(canvas: nil, name: "crunch-backup-\(Date().formatted(.iso8601.year().month().day()))", title: "Export Library", on: host, done: done)
+    }
+
+    private func export(canvas id: String?, name: String, title: String, on host: NSWindow? = nil, done: @escaping () -> Void = {}) {
         guard let window = host ?? window else { done(); return }
         let panel = NSSavePanel()
-        panel.title = "Export Library"
-        let day = Date().formatted(.iso8601.year().month().day())
-        panel.nameFieldStringValue = "crunch-backup-\(day).crunch"
+        panel.title = title
+        panel.nameFieldStringValue = name + ".crunch"
         panel.canCreateDirectories = true
         panel.isExtensionHidden = false
         if UserDefaults.standard.string(forKey: "NSNavLastRootDirectory") == nil {
@@ -81,7 +93,9 @@ extension AppModel {
             if dest.pathExtension.lowercased() != "crunch" { dest.appendPathExtension("crunch") }
             Task {
                 do {
-                    try await LibraryAPI.exportLibrary(to: dest)
+                    // With the last changes in it.
+                    await self.savePending()
+                    try await LibraryAPI.export(canvas: id, to: dest)
                     NSWorkspace.shared.activateFileViewerSelecting([dest])
                 } catch { self.toast("Export failed: \(error.localizedDescription)", error: true) }
                 done()
@@ -107,7 +121,7 @@ extension AppModel {
         do {
             let r = try await LibraryAPI.importLibrary(from: url)
             let skipped = r.skippedImages > 0 ? " \(r.skippedImages) image\(r.skippedImages == 1 ? "" : "s") couldn’t be read." : ""
-            toast("Imported \(r.projects) board\(r.projects == 1 ? "" : "s") and \(r.images) image\(r.images == 1 ? "" : "s").\(skipped)")
+            toast("Imported \(r.projects) canvas\(r.projects == 1 ? "" : "es") and \(r.images) image\(r.images == 1 ? "" : "s").\(skipped)")
             await loadProjects()
         } catch {
             toast("Import failed: \(error.localizedDescription)", error: true)
@@ -181,7 +195,7 @@ struct TrashPanel: View {
                 Color.hex(0x0F0F0F, 0.2).ignoresSafeArea().chrome().onTapGesture { model.trashConfirm = nil }.accessibilityHidden(true)
                     .transition(.opacity)
                 ConfirmDialog(title: c.before != nil ? "Delete all \(c.count) items forever?" : c.count > 1 ? "Delete \(c.count) items forever?" : "Delete this forever?",
-                              text: "This can’t be undone. Image files that no board uses are removed from disk.",
+                              text: "This can’t be undone. Image files that no canvas uses are removed from disk.",
                               confirm: "Delete forever", onConfirm: { purge(c) }, onClose: { model.trashConfirm = nil })
                     .chrome()
                     .transition(.opacity.combined(with: .scale(scale: 0.98)))
@@ -237,13 +251,14 @@ struct TrashPanel: View {
     }
 
     private func restore(_ ids: [String]) {
-        guard let board = model.activeId else { model.toast("Open a board first, then restore.", error: true); return }
+        guard let board = model.activeId else { model.toast("Make a canvas first, then restore.", error: true); return }
         Task {
             do {
                 let r = try await LibraryAPI.restore(ids, fallback: board)
                 items = items?.filter { !ids.contains($0.id) }
                 selected.subtract(ids)
-                if r.restored.contains(where: { $0.projectId == board }) { model.cmd("reload") }
+                if r.restored.contains(where: { $0.projectId == model.canvas.board?.id }) { model.cmd("reload") }
+                model.refreshPreviews()
                 if let elsewhere = r.restored.first(where: { $0.projectId != board }), let name = model.projects.first(where: { $0.id == elsewhere.projectId })?.name {
                     model.toast("Restored to “\(name)”")
                 }
@@ -377,7 +392,7 @@ private struct TrashCard: View {
             Button(action: action) {
                 Icon("Trash2", size: 16).foregroundStyle(hover ? t.danger : t.text2)
                     .frame(width: Metric.icon, height: Metric.icon)
-                    .background(RoundedRectangle(cornerRadius: Metric.Radius.icon).fill(t.surface).raisedShadow(t, radius: Metric.Radius.icon))
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.icon).fill(t.surface).elevation(.raised, t, radius: Metric.Radius.icon))
             }
             .buttonStyle(Plain(radius: 9, label: "Delete forever", focusId: id))
             .onHover { hover = $0 }
@@ -451,7 +466,7 @@ struct UpdateCard: View {
         }
         .padding(14)
         .frame(width: Self.width)
-        .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).dockShadow(t, radius: Metric.Radius.panel))
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).elevation(.panel, t, radius: Metric.Radius.panel))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Update")
     }

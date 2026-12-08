@@ -7,20 +7,17 @@ import AppKit
 extension AppModel {
     /// The strip along the left edge that brings the sidebar out.
     static let peekEdge: CGFloat = 8
-    /// The left-edge strip starts below the lights' row.
-    static let peekTop: CGFloat = 52
     /// Where the traffic lights sit when the sidebar is out: pointing there brings it out.
     static let lightsCorner = CGSize(width: 96, height: 52)
-
     /// The pointer moved, in root coordinates (top left origin).
     func pointerMoved(to p: CGPoint) {
         let panel = panelFrames["sidebar:panel"] ?? .zero
-        // The left edge below the traffic lights, or the corner where they sit (they show with
-        // the sidebar, so reaching for them brings it out).
+        // The left edge, or the corner where the traffic lights sit (they show with the sidebar, so
+        // reaching for them brings it out).
         // The strip's width is a setting (Settings › Interface › Sidebar on hover); Off turns hover
         // peeking off, corner included.
         let strip = CGFloat(AppSettings.sidebarEdgePx[settings.sidebarEdge] ?? Double(Self.peekEdge))
-        let edge = strip > 0 && ((p.x <= strip && p.y >= Self.peekTop) || (p.x <= Self.lightsCorner.width && p.y <= Self.lightsCorner.height))
+        let edge = strip > 0 && (p.x <= strip || (p.x <= Self.lightsCorner.width && p.y <= Self.lightsCorner.height))
         if sidebarOpen {
             guard sidebarPeek else { return }
             // Peeking: stay while the pointer is on the panel or the edge.
@@ -50,7 +47,7 @@ extension AppModel {
     /// Nothing else is going on: no button held (dragging something toward the edge), no
     /// dialog, tour or panel drawer in front.
     private var canPeek: Bool {
-        NSEvent.pressedMouseButtons == 0 && !modalOpen && !tour
+        NSEvent.pressedMouseButtons == 0 && !modalOpen && !tour && !home
     }
 
     private func closePeekSoon() {
@@ -81,6 +78,13 @@ extension AppModel {
         guard sidebarPeek, (panelFrames["sidebar:panel"] ?? .zero).contains(p) else { return }
         cancelPeek()
         sidebarPeek = false
+    }
+
+    /// Open the sidebar to stay.
+    func showSidebar() {
+        cancelPeek()
+        sidebarPeek = false
+        sidebarOpen = true
     }
 
     /// The sidebar was opened or closed outright (⌘S, the header button): nothing pending

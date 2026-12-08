@@ -25,7 +25,7 @@ struct DockView: View {
                 IconButton(icon: "Archive", on: model.panel == "trash", tip: "Recently deleted") { model.toggle(panel: "trash") }.anchor("open:trash")
             }
             .padding(4)
-            .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).dockShadow(t, radius: Metric.Radius.panel))
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).elevation(.panel, t, radius: Metric.Radius.panel))
             .anchor("dock")
             .chrome(!(model.interacting && model.settings.fadeDock))
             .opacity(model.interacting && model.settings.fadeDock ? 0.35 : 1)
@@ -62,7 +62,7 @@ struct DockView: View {
     }
 }
 
-/// The background popover (pattern, density, colour).
+/// The background popover.
 struct BackgroundPopover: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
@@ -71,32 +71,17 @@ struct BackgroundPopover: View {
     var body: some View {
         if let p = model.active {
             VStack(alignment: .leading, spacing: 0) {
-                Segmented(options: [SegOption(id: "dots", label: "Dots", icon: "Grip"), SegOption(id: "grid", label: "Grid", icon: "Grid3x3"), SegOption(id: "plain", label: "Plain", icon: "Square")],
-                          selection: p.pattern) { model.save(board: p.id, ["pattern": $0]) }
-                if p.pattern != "plain" {
-                    HStack {
-                        Text("Density").foregroundStyle(t.text3)
-                        Spacer()
-                        Text(densities[densityIndex(p.density)].name).foregroundStyle(t.text2)
+                BackgroundControls(id: "board-bg", board: p.board, host: frame) { patch in
+                    var patch = patch
+                    if let v = patch.removeValue(forKey: "strength") as? Double {
+                        patch["look"] = CanvasLook.json(strength: v)
                     }
-                    .font(.jakarta(TypeSize.caption, 500))
-                    .padding(.horizontal, 2).padding(.top, 14).padding(.bottom, 8)
-                    StepSlider(index: densityIndex(p.density), count: densities.count, onChange: { model.save(board: p.id, ["density": densities[$0].value]) },
-                               onDoubleClick: { model.save(board: p.id, ["density": 1.0]) })
+                    model.save(board: p.id, patch)
                 }
-                HStack(spacing: 6) {
-                    FillRow(id: "board-bg", color: p.bgColor, autoColor: p.bgColor, allowAuto: false, title: "Canvas color", swatches: boardSwatches, host: frame,
-                            onCommit: { c in if let c { model.save(board: p.id, ["bgColor": c]) } },
-                            onPreview: { c in model.save(board: p.id, ["bgColor": c]) })
-                    ForEach(boardSwatches, id: \.self) { c in
-                        Swatch(color: c, on: p.bgColor.uppercased() == c) { model.save(board: p.id, ["bgColor": c]) }
-                    }
-                }
-                .padding(.top, 14)
             }
             .padding(10)
-            .frame(width: 272)
-            .background(RoundedRectangle(cornerRadius: Metric.Radius.popover).fill(t.surface).popShadow(t, radius: Metric.Radius.popover))
+            .frame(width: 264)
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.popover).fill(t.surface).elevation(.popup, t, radius: Metric.Radius.popover))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Background")
             .focusScope("background")
@@ -297,7 +282,7 @@ struct ToastsView: View {
                 .foregroundStyle(model.tone.dark ? Color.hex(0x171717) : Color.hex(0xFAFAFA))
                 .padding(.horizontal, 14).padding(.vertical, 8)
                 .frame(maxWidth: 480)
-                .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(model.tone.dark ? Color.hex(0xF2F2F1) : Color.hex(0x171717)).shadow(color: .black.opacity(0.3), radius: 12, y: 8))
+                .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(model.tone.dark ? Color.hex(0xF2F2F1) : Color.hex(0x171717)).elevation(.popup, dark: model.tone.dark))
                 .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 4)).combined(with: .scale(scale: 0.98)), removal: .opacity))
                 .accessibilityElement(children: .combine)
                 .accessibilityAddTraits(.updatesFrequently)

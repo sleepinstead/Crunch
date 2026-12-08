@@ -224,11 +224,20 @@ fn migrate_v2(db: &Connection) -> rusqlite::Result<()> {
 fn ensure_optional_columns(db: &Connection) -> rusqlite::Result<()> {
     // font_family: a text layer's typeface (null: the default sans).
     // note: a text layer drawn as a sticky note, with its colour and style as JSON (null: plain text).
-    for t in ["items", "trash"] {
+    // corners: an image's own corner radii as JSON, clockwise from the top left (null: the app's setting).
+    // shadow: whether an image has a shadow (null: the app's setting).
+    // look: a canvas's own pattern strength as JSON (null: the usual).
+    // used_at: when a canvas was last open (null: use updated_at).
+    for (t, columns) in [
+        ("items", &["font_family TEXT", "note TEXT", "corners TEXT", "shadow INTEGER"][..]),
+        ("trash", &["font_family TEXT", "note TEXT", "corners TEXT", "shadow INTEGER"]),
+        ("projects", &["look TEXT", "used_at INTEGER"]),
+    ] {
         let have = cols(db, t)?;
-        for c in ["font_family", "note"] {
-            if !have.iter().any(|h| h == c) {
-                db.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {c} TEXT"))?;
+        for c in columns {
+            let name = c.split(' ').next().unwrap_or(c);
+            if !have.iter().any(|h| h == name) {
+                db.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {c}"))?;
             }
         }
     }

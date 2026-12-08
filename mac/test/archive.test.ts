@@ -89,6 +89,48 @@ test('export then import into a fresh library brings everything across', async (
   }
 });
 
+test('exporting one canvas leaves everything else out', async () => {
+  const a = await startServer();
+  const b = await startServer();
+  try {
+    const other = (await a.call('GET', '/api/projects')).data[0].id;
+    const one = (await a.call('POST', '/api/projects', { name: 'Just this', pattern: 'lines', look: { strength: 0.5 } })).data.id;
+    const mine = (await a.call('POST', '/api/assets/upload', png(1))).data;
+    const theirs = (await a.call('POST', '/api/assets/upload', png(2))).data;
+    const box = { x: 0, y: 0, w: 10, h: 10, z: 1 };
+    await a.call('PUT', '/api/groups', [{ id: 'g1', name: 'Set', projectId: one }]);
+    await a.call('PUT', '/api/items', [
+      { id: 'i1', projectId: one, kind: 'image', assetId: mine.id, groupId: 'g1', corners: [1, 2, 3, 4], shadow: true, ...box },
+      { id: 't1', projectId: one, kind: 'text', text: 'note', note: { color: 'blue' }, fontSize: 18, ...box },
+      { id: 't2', projectId: one, kind: 'text', text: 'deleted', fontSize: 18, ...box },
+      { id: 'i2', projectId: other, kind: 'image', assetId: theirs.id, ...box },
+    ]);
+    await a.call('DELETE', '/api/items', { ids: ['t2'] });
+    await a.call('PATCH', '/api/settings', { accent: '#FF0000' });
+
+    const exported = await a.call('GET', `/api/projects/${one}/export`);
+    assert.equal(exported.status, 200);
+    assert.ok(!Buffer.from(exported.data).includes('#FF0000'));
+    const r = await b.call('POST', '/api/import', exported.data, { 'Content-Type': 'application/x-tar' });
+    assert.equal(r.status, 200, JSON.stringify(r.data));
+    assert.deepEqual([r.data.projects, r.data.items, r.data.images, r.data.trash], [1, 2, 1, 0]);
+    const p = (await b.call('GET', '/api/projects')).data.find((x: { name: string }) => x.name === 'Just this');
+    assert.equal(p.pattern, 'lines');
+    assert.deepEqual(p.look, { strength: 0.5 });
+    const items = (await b.call('GET', `/api/projects/${p.id}/items`)).data;
+    const img = items.find((i: { kind: string }) => i.kind === 'image');
+    assert.ok(img.groupId);
+    assert.deepEqual([img.corners, img.shadow], [[1, 2, 3, 4], true]);
+    assert.equal((await fetch(b.base + img.src)).status, 200);
+    assert.equal(items.find((i: { kind: string }) => i.kind === 'text').note.color, 'blue');
+
+    assert.equal((await a.call('GET', '/api/projects/nope/export')).status, 404);
+  } finally {
+    await a.stop();
+    await b.stop();
+  }
+});
+
 test('a file that is not a backup is refused and changes nothing', async () => {
   const s = await startServer();
   try {

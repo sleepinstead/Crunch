@@ -167,12 +167,12 @@ struct ShortcutCommand: Identifiable, Hashable {
         .init("Crunch", "settings", "Settings…", "Open Crunch’s settings.", "c:,"),
         .init("Crunch", "checkUpdates", "Check for Updates…", "See whether a newer Crunch is out."),
 
-        .init("File", "newBoard", "New Board", "Add a board to the dock.", "c:n"),
+        .init("File", "newBoard", "New Canvas…", "Make a new canvas.", "c:n"),
         .init("File", "addImages", "Add Images…", "Choose images on this Mac.", "c:o"),
         .init("File", "addFromURL", "Add Image from URL…", "Add an image from a web address.", "cs:u"),
-        .init("File", "exportLibrary", "Export Library…", "Save everything in one .crunch file.", "cs:e"),
-        .init("File", "importBackup", "Import Backup…", "Add the boards in a .crunch file."),
-        .init("File", "importFolder", "Import Library Folder…", "Add the boards in another Crunch library."),
+        .init("File", "exportCanvas", "Export Canvas…", "Save the open canvas as a .crunch file.", "cs:e"),
+        .init("File", "importBackup", "Import…", "Add the canvases in a .crunch file."),
+        .init("File", "importFolder", "Import Library Folder…", "Add the canvases in another Crunch library."),
         .init("File", "revealLibrary", "Show Library in Finder", "Open the folder your library is in."),
 
         .init("Arrange", "addText", "Add Text", "Pick up the text tool, then click the canvas.", ":t"),
@@ -195,23 +195,22 @@ struct ShortcutCommand: Identifiable, Hashable {
         .init("Align", "distributeH", "Distribute Horizontally", "Space layers evenly, side to side.", "sa:h"),
         .init("Align", "distributeV", "Distribute Vertically", "Space layers evenly, top to bottom.", "sa:v"),
 
+        .init("View", "home", "Home", "Go to the page with all your canvases.", "c:up"),
         .init("View", "toggleSidebar", "Show or Hide Sidebar", "Open or close the sidebar.", "c:s"),
         .init("View", "zoomIn", "Zoom In", "Make the canvas larger.", "c:=", ":=", "c:+", ":+"),
         .init("View", "zoomOut", "Zoom Out", "Make the canvas smaller.", "c:-", ":-"),
         .init("View", "actualSize", "Actual Size", "Zoom to 100%.", "c:0", "s:0"),
-        .init("View", "zoomToFit", "Zoom to Fit", "Show everything on the board.", "s:1"),
+        .init("View", "zoomToFit", "Zoom to Fit", "Show everything on the canvas.", "s:1"),
         .init("View", "recentlyDeleted", "Recently Deleted", "Open or close Recently deleted."),
 
-        .init("Boards", "renameBoard", "Rename Board", "Rename the open board.", ":f2"),
-        .init("Boards", "boardLeft", "Move Board Left", "Move the open board one place left in the dock.", "a:left"),
-        .init("Boards", "boardRight", "Move Board Right", "Move the open board one place right in the dock.", "a:right"),
-    ] + (1...9).map { .init("Boards", "board\($0)", "Go to Board \($0)", "Open board \($0) in the dock.", "a:\($0)") } + [
+        .init("Canvases", "renameBoard", "Canvas Settings…", "Change the open canvas’s name and look.", ":f2"),
+    ] + (1...9).map { .init("Canvases", "board\($0)", "Open Canvas \($0)", "Open canvas \($0) on the home page.", "a:\($0)") } + [
         .init("Help", "welcomeTour", "Welcome Tour", "See the tour again."),
         .init("Help", "shortcuts", "Keyboard Shortcuts", "Show or hide the list of shortcuts.", ":?"),
         .init("Help", "contact", "Contact Crunch…", "Ask, report a bug or share an idea."),
     ]
 
-    static let groups = ["Crunch", "File", "Arrange", "Align", "View", "Boards", "Help"]
+    static let groups = ["Crunch", "File", "Arrange", "Align", "View", "Canvases", "Help"]
     static let byId = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
     static subscript(_ id: String) -> ShortcutCommand { byId[id]! }
 }
@@ -293,7 +292,7 @@ extension AppModel {
         case "newBoard": send(#selector(A.newBoard(_:)))
         case "addImages": send(#selector(A.addImages(_:)))
         case "addFromURL": send(#selector(A.addFromURL(_:)))
-        case "exportLibrary": send(#selector(A.exportLibrary(_:)))
+        case "exportCanvas": send(#selector(A.exportCanvas(_:)))
         case "importBackup": send(#selector(A.importBackup(_:)))
         case "importFolder": send(#selector(A.importFolder(_:)))
         case "revealLibrary": send(#selector(A.revealLibrary(_:)))
@@ -321,14 +320,13 @@ extension AppModel {
         case "actualSize": cmd("zoomTo", ["value": 1.0])
         case "zoomToFit": cmd("zoomToFit")
         case "recentlyDeleted": toggle(panel: "trash")
-        case "renameBoard": if let id = activeId { renameId = id }
-        case "boardLeft": if let id = activeId { shift(board: id, by: -1) }
-        case "boardRight": if let id = activeId { shift(board: id, by: 1) }
+        case "home": send(#selector(A.goHome(_:)))
+        case "renameBoard": send(#selector(A.canvasSettings(_:)))
         case "welcomeTour": send(#selector(A.showTour(_:)))
         case "shortcuts": showKeys.toggle()
         case "contact": openContact()
         default:
-            if c.id.hasPrefix("board"), let n = Int(c.id.dropFirst(5)), n <= projects.count { select(board: projects[n - 1].id) }
+            if c.id.hasPrefix("board"), let n = Int(c.id.dropFirst(5)), n <= projects.count { open(board: recent[n - 1].id) }
         }
     }
 }

@@ -188,7 +188,7 @@ struct Segmented<ID: Hashable>: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: compact ? Metric.compact : Metric.small)
                 .background(Group {
-                    if on { RoundedRectangle(cornerRadius: Metric.Radius.inner, style: .circular).fill(t.surface).raisedShadow(t, radius: Metric.Radius.inner) }
+                    if on { RoundedRectangle(cornerRadius: Metric.Radius.inner, style: .circular).fill(t.surface).elevation(.raised, t, radius: Metric.Radius.inner) }
                 })
                 .contentShape(Rectangle())
             }
@@ -221,7 +221,7 @@ struct StepSlider: View {
                 Capsule().fill(t.text).frame(width: x + 8, height: 4)
                 Circle().fill(.white).frame(width: 16, height: 16)
                     .overlay(Circle().stroke(.black.opacity(0.12), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.2), radius: 1.5, y: 1)
+                    .elevation(.raised, dark: t.dark)
                     .scaleEffect(dragging ? 1.1 : 1)
                     .offset(x: x)
             }
@@ -304,6 +304,8 @@ struct MenuEntry: Identifiable {
     var disabled = false
     var danger = false
     var separator = false
+    /// Only its icon, in the row at the menu's end.
+    var iconOnly = false
     /// The current choice (a select's value): highlighted when the menu opens.
     var selected = false
     /// The label's own font (a font picker shows each family in its face) and a note after it.
@@ -332,11 +334,18 @@ struct MenuList: View {
                     MenuRow(key: "row-\(i)", entry: e) { onClose(); e.action() }
                 }
             }
+            let icons = entries.filter(\.iconOnly)
+            if !icons.isEmpty {
+                Rectangle().fill(t.border).frame(height: 1).padding(.vertical, 5).padding(.horizontal, -5).accessibilityHidden(true)
+                HStack(spacing: 2) {
+                    ForEach(Array(icons.enumerated()), id: \.offset) { i, e in MenuRow(key: "icon-\(i)", entry: e) { onClose(); e.action() } }
+                }
+            }
         }
         .padding(5)
         .frame(minWidth: minWidth, alignment: .leading)
         .fixedSize()
-        .background(RoundedRectangle(cornerRadius: Metric.Radius.popover, style: .circular).fill(t.surface).popShadow(t, radius: Metric.Radius.popover))
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.popover, style: .circular).fill(t.surface).elevation(.popup, t, radius: Metric.Radius.popover))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Menu")
         .focusScope("menu", arrows: .vertical, closesOnOtherKeys: true, onEscape: onClose,
@@ -346,7 +355,7 @@ struct MenuList: View {
     /// No leading, trailing or doubled separators.
     private var cleaned: [MenuEntry] {
         var out: [MenuEntry] = []
-        for e in entries {
+        for e in entries where !e.iconOnly {
             if e.separator && (out.isEmpty || out.last?.separator == true) { continue }
             out.append(e)
         }
@@ -365,6 +374,13 @@ struct MenuList: View {
         }
         private func row(_ highlighted: Bool) -> some View {
             Button(action: action) {
+                if entry.iconOnly {
+                    Icon(entry.icon ?? "", size: 16)
+                        .foregroundStyle(entry.danger ? t.danger : t.text2)
+                        .frame(maxWidth: .infinity).frame(height: Metric.control)
+                        .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .circular).fill(highlighted ? (entry.danger ? t.danger.opacity(0.1) : t.surfaceHover) : .clear))
+                        .contentShape(Rectangle())
+                } else {
                 HStack(spacing: 10) {
                     Group { if let i = entry.icon { Icon(i, size: 15) } else { Color.clear } }
                         .frame(width: 16, height: 16)
@@ -380,9 +396,15 @@ struct MenuList: View {
                 .frame(height: Metric.control)
                 .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .circular).fill(highlighted && !entry.disabled ? t.surfaceHover : .clear))
                 .contentShape(Rectangle())
+                }
             }
             .buttonStyle(.plain)
-            .focusItem(key, label: entry.label, ring: false, disabled: entry.disabled, activate: action)
+            .focusItem(key, label: entry.label, ring: false, disabled: entry.disabled, activate: action, onKey: { e in
+                // ← → along the row of icons.
+                guard entry.iconOnly, e.keyCode == 123 || e.keyCode == 124 else { return false }
+                scope?.move(e.keyCode == 123 ? -1 : 1)
+                return true
+            })
             .disabled(entry.disabled)
             .opacity(entry.disabled ? Disabled.opacity : 1)
             .onHover { inside in
@@ -390,6 +412,7 @@ struct MenuList: View {
                 if inside { scope?.focus(key, visible: false) } else if scope?.focused == key { scope?.focused = nil }
             }
             .accessibilityLabel(entry.label)
+            .tooltip(entry.iconOnly ? entry.label : nil, below: true)
             .accessibilityHint(entry.shortcut ?? "")
             .accessibilityAddTraits(entry.selected ? .isSelected : [])
         }
@@ -406,7 +429,7 @@ struct DialogBox<Content: View>: View {
         content()
             .padding(20)
             .frame(width: width, alignment: .leading)
-            .background(RoundedRectangle(cornerRadius: Metric.Radius.panel, style: .circular).fill(t.surface).popShadow(t, radius: Metric.Radius.panel))
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.panel, style: .circular).fill(t.surface).elevation(.popup, t, radius: Metric.Radius.panel))
             .accessibilityElement(children: .contain)
             .accessibilityAddTraits(.isModal)
     }

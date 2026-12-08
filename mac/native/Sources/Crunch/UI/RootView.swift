@@ -11,14 +11,14 @@ struct RootView: View {
         GeometryReader { g in
             ZStack(alignment: .topLeading) {
                 // Empty board.
-                if model.loaded && model.items.isEmpty && model.pending == 0 {
+                if !model.home && model.loaded && model.items.isEmpty && model.pending == 0 {
                     EmptyState().environment(\.tone, model.canvasTone).inFocusScope(model.chrome)
                         .frame(width: g.size.width, height: g.size.height - CanvasView.dockSpace)
                 }
 
                 // The logo sits on the canvas, top left, so it follows the canvas's tone; the sidebar
                 // slides over it.
-                if model.settings.showName {
+                if !model.home, model.settings.showName {
                     BrandMark(dark: model.canvasTone.dark)
                         .position(x: 16 + 18, y: 16 + 18)
                         .allowsHitTesting(false)
@@ -30,11 +30,38 @@ struct RootView: View {
                         .layoutPlaced(NoteBarPlace(rect: r, below: below), size: g.size)
                         .transition(.opacity)
                 }
+                // Where the sidebar's own button is, so it opens and closes on one spot. The icon stays
+                // put and the sidebar slides over it; only its button goes while that is open.
+                if !model.home {
+                    ZStack {
+                        if !model.sidebarOpen {
+                            Button { model.showSidebar() } label: { Color.clear.frame(width: Metric.small, height: Metric.small) }
+                                .buttonStyle(ChipStyle())
+                                .accessibilityLabel("Show sidebar")
+                                .inFocusScope(model.chrome)
+                                .chrome()
+                        }
+                        SidebarGlyph().fill(model.canvasTone.text2).frame(width: 17, height: 13.4)
+                            .allowsHitTesting(false).accessibilityHidden(true)
+                    }
+                    .frame(width: Metric.small, height: Metric.small)
+                    .environment(\.tone, model.canvasTone)
+                    .padding(.leading, 20)
+                    .padding(.bottom, SidebarView.top + (SidebarView.headerHeight - Metric.small) / 2)
+                    .frame(width: g.size.width, height: g.size.height, alignment: .bottomLeading)
+                }
                 SidebarView(size: g.size).inFocusScope(model.chrome)
 
-                VStack { Spacer(); DockView().inFocusScope(model.chrome) }
-                    .frame(width: g.size.width)
-                    .padding(.bottom, 18)
+                if !model.home {
+                    VStack { Spacer(); DockView().inFocusScope(model.chrome) }
+                        .frame(width: g.size.width)
+                        .padding(.bottom, 18)
+                }
+
+                if model.home {
+                    HomeView(size: g.size).inFocusScope(model.chrome)
+                        .transition(model.motion == 0 ? .opacity : .opacity.combined(with: .scale(scale: 1.02)))
+                }
 
                 ToastsView().frame(width: g.size.width).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 74)
 
@@ -50,8 +77,9 @@ struct RootView: View {
 
                 popovers(in: g.size)
                 contextMenu(in: g.size)
-                FillPopupView()
                 dialogs(in: g.size)
+                // Over the dialogs: the new canvas popup has a colour of its own.
+                FillPopupView()
                 if model.tour { OnboardingView(size: g.size) }
                 TooltipView()
             }
@@ -113,12 +141,9 @@ struct RootView: View {
         ZStack(alignment: .topLeading) {
             if let m = model.menu {
                 dismissLayer { model.menu = nil }
-                MenuList(entries: Menus.entries(for: m, model: model), onClose: { model.menu = nil })
+                MenuList(entries: Menus.entries(for: m, model: model), onClose: { model.menu = nil }, minWidth: m.kind == "card" ? 144 : 220)
                     .chrome()
-                    .layoutPlaced(m.kind == "tab"
-                        // A board's menu opens above the dock, at the pointer's x.
-                        ? ClampedAt(point: CGPoint(x: m.point.x, y: anchors["dock"]?.minY ?? m.point.y - 24), above: true)
-                        : ClampedAt(point: m.point), size: size)
+                    .layoutPlaced(ClampedAt(point: m.point), size: size)
                     .transition(popup(from: m.point, in: size))
             }
         }
@@ -136,15 +161,18 @@ struct RootView: View {
     // MARK: Dialogs
 
     @ViewBuilder private func dialogs(in size: CGSize) -> some View {
-        if model.confirmDelete != nil || model.showKeys || model.urlDialog != nil {
+        if model.confirmDelete != nil || model.canvasDialog != nil || model.showKeys || model.urlDialog != nil {
             Color.hex(0x0F0F0F, 0.2).ignoresSafeArea().chrome().accessibilityHidden(true)
-                .onTapGesture { closeTopDialog() }
+                // A stray click doesn't throw away a canvas being set up.
+                .onTapGesture { if model.canvasDialog == nil { closeTopDialog() } }
                 .transition(.opacity)
             Group {
                 if let p = model.confirmDelete {
                     ConfirmDialog(title: "Delete “\(p.name)”?",
-                                  text: "This removes the board. Its images and text move to Recently deleted, where you can restore them.",
-                                  confirm: "Delete board", onConfirm: { model.delete(board: p) }, onClose: { model.confirmDelete = nil })
+                                  text: "This removes the canvas. Its images and text move to Recently deleted, where you can restore them.",
+                                  confirm: "Delete canvas", onConfirm: { model.delete(board: p) }, onClose: { model.confirmDelete = nil })
+                } else if let d = model.canvasDialog {
+                    CanvasDialog(draft: d)
                 } else if let at = model.urlDialog {
                     UrlDialog(onClose: { model.urlDialog = nil }) { url in model.ingest([.url(url, fallback: nil)], at: at) }
                 } else if model.showKeys {
@@ -339,7 +367,7 @@ struct ShortcutsDialog: View {
         ("Space + drag", "Pan"), ("Scroll", "Pan"), ("Pinch / ⌘ scroll", "Zoom"), (spaced("zoomToFit"), "Zoom to fit"), (spaced("actualSize"), "Zoom to 100%"),
         ("Double-click", "Focus an image"), ("⌥ drag", "Duplicate while moving"), ("Drag outside a corner", "Rotate (⇧ snaps 15°)"),
         (spaced("rotate90"), "Rotate 90°"), ("Tab", "Next layer (⇧ previous)"), (spaced("addText").map { "\($0), then click" }, "Add text"), (spaced("addNote"), "Add sticky note"), ("Double-click / ↵", "Edit text"), (spaced("duplicate"), "Duplicate"),
-        (stack.count == 2 ? stack.joined(separator: "  ") : nil, "Send back / bring front"), ("⌘ Z", "Undo"), (spaced("settings"), "Settings"), (spaced("toggleSidebar"), "Show or hide sidebar"), ("⌫", "Delete"), (board, "Switch project"),
+        (stack.count == 2 ? stack.joined(separator: "  ") : nil, "Send back / bring front"), ("⌘ Z", "Undo"), (spaced("settings"), "Settings"), (spaced("toggleSidebar"), "Show or hide sidebar"), ("⌫", "Delete"), (board, "Open a canvas"), (spaced("home"), "Home"),
         ]
         return list.compactMap { k, v in k.map { ($0, v) } }
     }

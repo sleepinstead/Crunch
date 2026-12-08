@@ -6,7 +6,7 @@ import AppKit
 extension AppModel {
     /// A dialog or the tour is up: canvas shortcuts are off, Return and Escape belong to it.
     var modalOpen: Bool {
-        confirmDelete != nil || showKeys || urlDialog != nil || tour || trashConfirm != nil
+        confirmDelete != nil || canvasDialog != nil || showKeys || urlDialog != nil || tour || trashConfirm != nil
     }
 
     /// The canvas's selection right now (the published copy follows it up to 0.1 s later).
@@ -32,10 +32,11 @@ extension AppModel {
         if noteMenu != nil { noteMenu = nil; return }
         if trashConfirm != nil { trashConfirm = nil; return }
         if confirmDelete != nil { confirmDelete = nil; return }
+        if canvasDialog != nil { canvasDialog = nil; return }
         if urlDialog != nil { urlDialog = nil; return }
         if showKeys { showKeys = false; return }
         if panel != nil { panel = nil; return }
-        cmd("escape")
+        if !home { cmd("escape") }
     }
 
     /// Returns true when the key was used.
@@ -61,7 +62,7 @@ extension AppModel {
         } else if e.keyCode == 48, !editingText, !modalOpen, !tour {
             // Tab on the board: with layers selected it moves to the next layer (as in Figma);
             // with nothing selected it goes into the dock and sidebar.
-            if liveSelection.isEmpty { enterChrome(backwards: e.modifierFlags.contains(.shift)) } else { selectNextLayer(e.modifierFlags.contains(.shift) ? -1 : 1) }
+            if home || liveSelection.isEmpty { enterChrome(backwards: e.modifierFlags.contains(.shift)) } else { selectNextLayer(e.modifierFlags.contains(.shift) ? -1 : 1) }
             return true
         }
         if tour { return false }
@@ -75,6 +76,14 @@ extension AppModel {
         if editingText || modalOpen { return false }
         // Any other key closes an open popover first.
         if popover != nil { dismissTransient() }
+
+        if home {
+            // Only what makes sense without a canvas open.
+            guard let (c, key) = settings.shortcuts.command(for: e), Self.homeCommands.contains(c.id) || c.group == "Canvases" && c.id != "renameBoard" else { return false }
+            if AppMenu.handles(c, key, settings.shortcuts) { return false }
+            if !e.isARepeat { run(c) }
+            return true
+        }
 
         let flags = e.modifierFlags.intersection([.command, .shift, .option, .control])
         let cmdKey = flags.contains(.command)
@@ -93,7 +102,7 @@ extension AppModel {
             if AppMenu.handles(c, key, settings.shortcuts) { return false }
             // Arrows move the selected layers before they move the board.
             if !(hasSel && key.isArrow) {
-                let repeats = ["zoomIn", "zoomOut", "boardLeft", "boardRight"].contains(c.id)
+                let repeats = ["zoomIn", "zoomOut"].contains(c.id)
                 if !e.isARepeat || repeats { run(c) }
                 return true
             }
@@ -122,6 +131,9 @@ extension AppModel {
         default: return false
         }
     }
+
+    static let homeCommands: Set<String> = ["settings", "checkUpdates", "newBoard", "importBackup", "importFolder", "revealLibrary",
+                                            "recentlyDeleted", "welcomeTour", "shortcuts", "contact"]
 
     /// The dock and sidebar as one keyboard area (Tab from the board; Escape or a click on the
     /// board leaves it).
@@ -172,6 +184,14 @@ extension AppModel {
     /// Whether a menu command can run now.
     func canRun(_ action: Selector) -> Bool {
         if tour || modalOpen { return action == #selector(AppDelegate.showAbout(_:)) || action == #selector(AppDelegate.revealLibrary(_:)) || action == #selector(AppDelegate.contact(_:)) }
+        if home {
+            typealias A = AppDelegate
+            let canvasOnly: [Selector] = [#selector(A.goHome(_:)), #selector(A.addImages(_:)), #selector(A.addFromURL(_:)), #selector(A.addText(_:)), #selector(A.addNote(_:)),
+                                          #selector(A.duplicateLayers(_:)), #selector(A.groupLayers(_:)), #selector(A.ungroupLayers(_:)), #selector(A.bringToFront(_:)), #selector(A.sendToBack(_:)),
+                                          #selector(A.rotate90(_:)), #selector(A.toggleLock(_:)), #selector(A.toggleHide(_:)), #selector(A.toggleSidebar(_:)), #selector(A.canvasSettings(_:)), #selector(A.exportCanvas(_:)),
+                                          #selector(A.zoomIn(_:)), #selector(A.zoomOut(_:)), #selector(A.actualSize(_:)), #selector(A.zoomToFit(_:))]
+            if canvasOnly.contains(action) { return false }
+        }
         switch action {
         case #selector(AppDelegate.groupLayers(_:)):
             return Set(selectedItems.map { $0.groupId?.isEmpty == false ? $0.groupId! : $0.id }).count > 1

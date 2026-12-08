@@ -79,50 +79,42 @@ enum Ease {
     }
 }
 
-/// Box shadows from the CSS, as stacked SwiftUI shadows. A 0 0 0 1px "ring" is a stroke overlay.
-struct CSSShadow {
-    let x: CGFloat, y: CGFloat, blur: CGFloat, color: Color
-    init(x: CGFloat = 0, y: CGFloat, blur: CGFloat, color: Color) {
-        self.x = x
-        self.y = y
-        self.blur = blur
-        self.color = color
+/// How far something sits above what is under it. Every shadow in the interface is one of these
+/// three, so things of a kind always look alike.
+enum Elevation {
+    /// Small parts that stand out from their own control: slider knobs, the selected segment,
+    /// buttons over pictures.
+    case raised
+    /// What stays beside the canvas: the sidebar, the dock, the note bar, Recently deleted, the
+    /// update box, and a canvas pointed at on the home page.
+    case panel
+    /// What comes and goes over everything: menus, popovers, pickers, tooltips, messages, dialogs
+    /// and the tour.
+    case popup
+
+    fileprivate func shadow(_ dark: Bool) -> (y: CGFloat, radius: CGFloat, color: Color) {
+        switch self {
+        case .raised: return (1, 1.5, .black.opacity(dark ? 0.3 : 0.14))
+        case .panel: return (2, 5, .black.opacity(dark ? 0.22 : 0.05))
+        case .popup: return (4, 9, .black.opacity(dark ? 0.3 : 0.08))
+        }
     }
 }
 
 extension View {
-    /// --shadow-pop (popovers, menus, panels, dialogs).
-    func popShadow(_ t: Tone, radius: CGFloat) -> some View {
-        modifier(Shadows(radius: radius, ring: t.dark ? .white.opacity(0.06) : .hex(0x0F0F0F, 0.05), layers: t.dark
-            ? [CSSShadow(y: 18, blur: 40, color: .black.opacity(0.6))]
-            : [CSSShadow(y: 4, blur: 10, color: .hex(0x0F0F0F, 0.06)), CSSShadow(y: 18, blur: 40, color: .hex(0x0F0F0F, 0.12))]))
+    /// The shadow alone.
+    func elevation(_ e: Elevation, dark: Bool, on: Bool = true) -> some View {
+        let s = e.shadow(dark)
+        return shadow(color: on ? s.color : .clear, radius: s.radius, y: s.y)
     }
-    /// The sidebar, the dock and the note bar: a light lift, so the board stays in front.
-    func dockShadow(_ t: Tone, radius: CGFloat) -> some View {
-        modifier(Shadows(radius: radius, ring: t.dark ? .white.opacity(0.07) : .hex(0x0F0F0F, 0.06), layers: t.dark
-            ? [CSSShadow(y: 4, blur: 14, color: .black.opacity(0.28))]
-            : [CSSShadow(y: 1, blur: 2, color: .hex(0x0F0F0F, 0.03)), CSSShadow(y: 4, blur: 14, color: .hex(0x0F0F0F, 0.06))]))
-    }
-    /// --shadow-raised (selected segments).
-    func raisedShadow(_ t: Tone, radius: CGFloat) -> some View {
-        modifier(Shadows(radius: radius, ring: t.dark ? .white.opacity(0.08) : .hex(0x0F0F0F, 0.08),
-                         layers: [CSSShadow(y: 1, blur: 2, color: t.dark ? .black.opacity(0.3) : .hex(0x0F0F0F, 0.06))]))
+    /// The shadow and the hairline round a surface.
+    func elevation(_ e: Elevation, _ t: Tone, radius: CGFloat) -> some View {
+        overlay(RoundedRectangle(cornerRadius: radius, style: .circular).stroke(t.dark ? .white.opacity(0.07) : Color.hex(0x0F0F0F, 0.07), lineWidth: 1).padding(-0.5))
+            .elevation(e, dark: t.dark)
     }
     /// inset 0 0 0 1px (a hairline inside the shape).
     func insetRing(_ color: Color, radius: CGFloat, width: CGFloat = 1) -> some View {
         overlay(RoundedRectangle(cornerRadius: radius, style: .circular).strokeBorder(color, lineWidth: width))
-    }
-}
-
-/// CSS blur radius ≈ 2 × the Gaussian sigma SwiftUI uses; spread is approximated by the shape.
-private struct Shadows: ViewModifier {
-    let radius: CGFloat
-    let ring: Color
-    let layers: [CSSShadow]
-    func body(content: Content) -> some View {
-        layers.reduce(AnyView(content.overlay(RoundedRectangle(cornerRadius: radius, style: .circular).stroke(ring, lineWidth: 1).padding(-0.5)))) { v, s in
-            AnyView(v.shadow(color: s.color, radius: s.blur / 2, x: s.x, y: s.y))
-        }
     }
 }
 

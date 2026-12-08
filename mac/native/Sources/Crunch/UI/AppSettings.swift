@@ -45,10 +45,10 @@ struct AppSettings: Equatable {
         imageGap = oneOf("imageGap", ["tight", "normal", "loose"], d.imageGap)
         imageSize = oneOf("imageSize", ["small", "medium", "large"], d.imageSize)
         wheel = oneOf("wheel", ["pan", "zoom"], d.wheel)
-        showName = bool("showName", d.showName)
         autoUpdate = bool("autoUpdate", d.autoUpdate)
+        showName = bool("showName", d.showName)
         fadeDock = bool("fadeDock", d.fadeDock)
-        newPattern = oneOf("newPattern", ["dots", "grid", "plain"], d.newPattern)
+        newPattern = oneOf("newPattern", ["dots", "grid", "lines", "plain"], d.newPattern)
         if let c = raw["newColor"] as? String, c.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil { newColor = c }
         snapping = bool("snapping", d.snapping)
         snapSpacing = bool("snapSpacing", d.snapSpacing)

@@ -74,7 +74,25 @@ pub fn manifest(conn: &Connection) -> Result<Value> {
     }))
 }
 
-/// Write the whole library as a tar archive. Images missing on disk are skipped and listed.
+/// One canvas and what is on it, with only the images it uses: no settings, nothing deleted.
+pub fn canvas_manifest(conn: &Connection, project: &str) -> Result<Value> {
+    let rows = |sql: &str| -> Result<Value> {
+        Ok(Value::Array(query_maps(conn, sql, [project])?.into_iter().map(Value::Object).collect()))
+    };
+    Ok(json!({
+        "format": ARCHIVE_FORMAT,
+        "version": ARCHIVE_VERSION,
+        "exportedAt": iso_string(now_ms()),
+        "settings": {},
+        "projects": rows("SELECT * FROM projects WHERE id = ?")?,
+        "groups": rows("SELECT * FROM groups WHERE project_id = ?")?,
+        "items": rows("SELECT * FROM items WHERE project_id = ? ORDER BY z")?,
+        "trash": [],
+        "assets": rows("SELECT * FROM assets WHERE id IN (SELECT asset_id FROM items WHERE project_id = ?)")?,
+    }))
+}
+
+/// Write a manifest and its images as a tar archive. Images missing on disk are skipped and listed.
 pub fn export_library(m: &Value, paths: &Paths, out: &mut impl Write) -> std::io::Result<Vec<String>> {
     let body = serde_json::to_vec_pretty(m).map_err(std::io::Error::other)?;
     let now = now_ms();
@@ -175,6 +193,7 @@ fn hex(v: &Value) -> Option<String> {
 fn pattern(v: &Value) -> &'static str {
     match v.as_str() {
         Some("grid") => "grid",
+        Some("lines") => "lines",
         Some("plain") => "plain",
         _ => "dots",
     }
@@ -307,8 +326,8 @@ pub fn import_manifest(
             project_map.insert(s(&p["id"], 64, ""), id.clone());
             position += 1.0;
             conn.execute(
-                "INSERT INTO projects (id, name, position, pattern, bg_color, density, view_x, view_y, zoom, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                "INSERT INTO projects (id, name, position, pattern, bg_color, density, view_x, view_y, zoom, created_at, updated_at, look)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     id,
                     non_empty(s(&p["name"], 120, "Imported")).unwrap_or_else(|| "Imported".into()),
@@ -321,6 +340,7 @@ pub fn import_manifest(
                     fin(&p["zoom"], 1.0, 0.02, 64.0),
                     fin(&p["created_at"], now as f64, 0.0, 1e13) as i64,
                     now,
+                    crate::server::look(p.get("look")),
                 ],
             )?;
             result.projects += 1;
@@ -344,9 +364,9 @@ pub fn import_manifest(
                 continue;
             }
             conn.execute(
-                "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, group_id, name,
+                "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow, group_id, name,
                    locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     uuid(),
                     project_id,
@@ -358,6 +378,8 @@ pub fn import_manifest(
                     if is_text { weight(&i["font_weight"]) } else { None },
                     if is_text { crate::server::font_family(i.get("font_family")) } else { None },
                     if is_text { crate::server::note(i.get("note")) } else { None },
+                    if is_text { None } else { crate::server::corners(i.get("corners")) },
+                    if is_text { None } else { crate::server::shadow(i.get("shadow")) },
                     group_map.get(&s(&i["group_id"], 64, "")),
                     non_empty(s(&i["name"], 200, "")),
                     truthy(i, "locked"),
@@ -384,9 +406,9 @@ pub fn import_manifest(
             }
             let old_project = s(&t["project_id"], 64, "");
             conn.execute(
-                "INSERT INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note,
+                "INSERT INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow,
                    group_id, group_name, name, locked, hidden, opacity, x, y, w, h, z, rotation, deleted_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     uuid(),
                     project_map.get(&old_project).cloned().unwrap_or(old_project),
@@ -399,6 +421,8 @@ pub fn import_manifest(
                     if is_text { weight(&t["font_weight"]) } else { None },
                     if is_text { crate::server::font_family(t.get("font_family")) } else { None },
                     if is_text { crate::server::note(t.get("note")) } else { None },
+                    if is_text { None } else { crate::server::corners(t.get("corners")) },
+                    if is_text { None } else { crate::server::shadow(t.get("shadow")) },
                     Option::<String>::None,
                     Some(s(&t["group_name"], 200, "")).filter(|g| !g.is_empty()),
                     non_empty(s(&t["name"], 200, "")),

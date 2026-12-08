@@ -117,7 +117,7 @@ final class CanvasView: NSView {
     /// The interface opened a board or changed its look or the settings.
     func show(board new: Board, settings newSettings: CanvasSettings) {
         let switched = new.id != board?.id
-        let looks = switched || new.bgColor != board?.bgColor || new.pattern != board?.pattern || new.density != board?.density
+        let looks = switched || new.bgColor != board?.bgColor || new.pattern != board?.pattern || new.density != board?.density || new.strength != board?.strength
         let settingsChanged = newSettings != settings
         let recolored = newSettings.accent != settings.accent
         if switched {
@@ -132,7 +132,7 @@ final class CanvasView: NSView {
             CATransaction.setAnimationDuration(switched ? 0 : 0.25)
             backgroundLayer.backgroundColor = Colors.cg(new.bgColor)
             CATransaction.commit()
-            pattern.configure(pattern: new.pattern, bgHex: new.bgColor, density: new.density)
+            pattern.configure(new)
         }
         if looks || recolored { overlay.setTone(dark: dark, accent: newSettings.accent) }
         if switched {
@@ -581,6 +581,22 @@ final class CanvasView: NSView {
     func addAssets(_ assets: [NewAsset], at: CGPoint?, exact: Bool) {
         guard let store, !assets.isEmpty else { return }
         let rects = placement(sizes: assets.map { CGSize(width: $0.width, height: $0.height) }, at: at, exact: exact)
+        let created = add(assets, rects, to: store)
+        store.select(Set(created.map(\.id)))
+        // If the new images landed off-screen, glide them into view.
+        if let b = Geo.boundsOf(created) { reveal(b) }
+    }
+
+    /// Images that finished uploading after another canvas was opened: they still go on theirs,
+    /// as it was seen then.
+    func addAssets(_ assets: [NewAsset], at: CGPoint?, exact: Bool, left store: CanvasStore, view v: BoardView) {
+        let w = Double(bounds.width), h = Double(bounds.height)
+        let center = at ?? CGPoint(x: (w / 2 - v.x) / v.zoom, y: ((h - Self.dockSpace) / 2 - v.y) / v.zoom)
+        let rects = Geo.layout(assets.map { CGSize(width: $0.width, height: $0.height) }, center: center, zoom: v.zoom, gapPx: settings.gapPx, scale: settings.sizeScale)
+        _ = add(assets, exact ? rects : Geo.avoidOverlap(rects, existing: store.sorted.map(\.bounds), zoom: v.zoom, gapPx: settings.gapPx), to: store)
+    }
+
+    private func add(_ assets: [NewAsset], _ rects: [CGRect], to store: CanvasStore) -> [CanvasItem] {
         var z = store.maxZ
         let created: [CanvasItem] = zip(assets, rects).map { a, r in
             z += 1
@@ -590,9 +606,7 @@ final class CanvasView: NSView {
         }
         store.commit(before: Dictionary(uniqueKeysWithValues: created.map { ($0.id, nil as CanvasItem?) }),
                      after: Dictionary(uniqueKeysWithValues: created.map { ($0.id, Optional($0)) }))
-        store.select(Set(created.map(\.id)))
-        // If the new images landed off-screen, glide them into view.
-        if let b = Geo.boundsOf(created) { reveal(b) }
+        return created
     }
 
     /// Glides the view just enough to show a box (or fits it when it's bigger than the screen).

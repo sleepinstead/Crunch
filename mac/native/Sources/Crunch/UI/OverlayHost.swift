@@ -98,19 +98,19 @@ struct ClampedAt: Layout {
 @MainActor
 final class Tips: ObservableObject {
     static let shared = Tips()
-    struct Tip: Equatable { let label: String; let key: String?; let rect: CGRect }
+    struct Tip: Equatable { let label: String; let key: String?; let rect: CGRect; var below = false }
     @Published var tip: Tip?
     private var pending: DispatchWorkItem?
     private var warmUntil = Date.distantPast
     private var owner: UUID?
 
-    func enter(_ id: UUID, label: String, key: String?, rect: CGRect) {
+    func enter(_ id: UUID, label: String, key: String?, rect: CGRect, below: Bool = false) {
         hide()
         owner = id
         let delay = Date() < warmUntil ? 0 : 1.0
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.owner == id else { return }
-            self.tip = Tip(label: label, key: key, rect: rect)
+            self.tip = Tip(label: label, key: key, rect: rect, below: below)
         }
         pending = work
         DispatchQueue.main.asyncAfter(deadline: .now() + delay, execute: work)
@@ -139,6 +139,7 @@ final class Tips: ObservableObject {
 private struct TooltipModifier: ViewModifier {
     let label: String?
     let key: String?
+    let below: Bool
     @State private var id = UUID()
     @State private var frame: CGRect = .zero
 
@@ -147,7 +148,7 @@ private struct TooltipModifier: ViewModifier {
             .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
             .onHover { inside in
                 guard let label else { return }
-                if inside { Tips.shared.enter(id, label: label, key: key, rect: frame) } else { Tips.shared.leave(id) }
+                if inside { Tips.shared.enter(id, label: label, key: key, rect: frame, below: below) } else { Tips.shared.leave(id) }
             }
             .simultaneousGesture(TapGesture().onEnded { Tips.shared.pressed() })
             .onDisappear { Tips.shared.leave(id) }
@@ -156,15 +157,17 @@ private struct TooltipModifier: ViewModifier {
 
 extension View {
     /// A tooltip, with an optional shortcut chip (the web's `data-tip="Label (key)"`).
-    func tooltip(_ label: String?, key: String? = nil) -> some View { modifier(TooltipModifier(label: label, key: key)) }
+    /// `below`: under the control rather than over it.
+    func tooltip(_ label: String?, key: String? = nil, below: Bool = false) -> some View { modifier(TooltipModifier(label: label, key: key, below: below)) }
 }
 
 struct TooltipView: View {
     @ObservedObject var tips = Tips.shared
+    @Environment(\.tone) private var t
     var body: some View {
         GeometryReader { g in
             if let tip = tips.tip {
-                let below = tip.rect.minY < 44
+                let below = tip.below || tip.rect.minY < 44
                 HStack(spacing: 8) {
                     Text(tip.label)
                     if let k = tip.key {
@@ -179,7 +182,7 @@ struct TooltipView: View {
                 .padding(.horizontal, 8).padding(.vertical, 5)
                 .background(RoundedRectangle(cornerRadius: Metric.Radius.inner, style: .circular).fill(Color.hex(0x1E1E1E))
                     .overlay(RoundedRectangle(cornerRadius: Metric.Radius.inner, style: .circular).stroke(.white.opacity(0.06), lineWidth: 1))
-                    .shadow(color: .black.opacity(0.45), radius: 9, y: 6))
+                    .elevation(.popup, dark: t.dark))
                 .fixedSize()
                 .modifier(TipPlacement(rect: tip.rect, below: below, container: g.size))
                 .transition(.opacity)

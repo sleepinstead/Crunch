@@ -72,12 +72,12 @@ enum AppMenu {
             item("Quit Crunch", #selector(NSApplication.terminate(_:)), "q", to: nil),
         ])
         submenu("File", [
-            command("newBoard", "New Board", #selector(A.newBoard(_:))),
+            command("newBoard", "New Canvas…", #selector(A.newBoard(_:))),
             command("addImages", "Add Images…", #selector(A.addImages(_:))),
             command("addFromURL", "Add Image from URL…", #selector(A.addFromURL(_:))),
             sep(),
-            command("exportLibrary", "Export Library…", #selector(A.exportLibrary(_:))),
-            command("importBackup", "Import Backup…", #selector(A.importBackup(_:))),
+            command("exportCanvas", "Export Canvas…", #selector(A.exportCanvas(_:))),
+            command("importBackup", "Import…", #selector(A.importBackup(_:))),
             command("importFolder", "Import Library Folder…", #selector(A.importFolder(_:))),
             sep(),
             command("revealLibrary", "Show Library in Finder", #selector(A.revealLibrary(_:))),
@@ -111,6 +111,9 @@ enum AppMenu {
             command("hide", "Hide or Show", #selector(A.toggleHide(_:))),
         ])
         submenu("View", [
+            command("home", "Home", #selector(A.goHome(_:))),
+            command("renameBoard", "Canvas Settings…", #selector(A.canvasSettings(_:))),
+            sep(),
             command("toggleSidebar", "Toggle Sidebar", #selector(A.toggleSidebar(_:))),
             sep(),
             command("zoomIn", "Zoom In", #selector(A.zoomIn(_:))),

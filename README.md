@@ -18,10 +18,10 @@ Crunch keeps the originals in a folder you control and gives you a proper canvas
 - **Layers and groups.** Group related images, name them, lock or hide them from the Layers panel in the
   sidebar. Press ⌘S to show or hide the sidebar, or rest the pointer on the window's left edge to bring it out.
 - **Text and sticky notes.** Add a few words next to your references, or press N for a sticky note.
-- **One board per project.** Boards live as tabs in the dock at the bottom. Each has its own background colour and
-  pattern.
+- **A canvas for every project.** They all live on the home page. Each has its own background and
+  pattern. The sidebar’s home button takes you back.
 - **Recently deleted.** Deleted images and notes wait there until you restore them or clear them out.
-- **Export and import.** Save your whole library as a single `.crunch` file and bring it back on any machine.
+- **Export and import.** Save a canvas, or your whole library, as a single `.crunch` file and bring it back on any machine.
 
 ## Install
 
@@ -62,10 +62,10 @@ The first time, a quick tour shows you around; you can see it again from Setting
 | N | Add a sticky note |
 | ⌘D | Duplicate |
 | ⌘Z / ⇧⌘Z | Undo / redo |
-| ⌥1–9 | Switch boards |
+| ⌥1–9 | Open a canvas |
 | ? | Show every shortcut |
 
-Double-click a board tab to rename it, drag to reorder, right-click to delete.
+Right-click a canvas on the home page to rename, duplicate or delete it. ⌘↑ goes home.
 
 ## Where your files live
 

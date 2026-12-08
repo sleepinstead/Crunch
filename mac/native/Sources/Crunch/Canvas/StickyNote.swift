@@ -194,6 +194,17 @@ final class NoteItemLayer: ItemLayer {
     }
 
     private func drawText(in ctx: CGContext) {
+        ctx.saveGState()
+        if !ink.contentsAreFlipped() {
+            ctx.translateBy(x: 0, y: item.h)
+            ctx.scaleBy(x: 1, y: -1)
+        }
+        Self.draw(item, in: ctx)
+        ctx.restoreGState()
+    }
+
+    /// The note's text from its top left corner, y down.
+    static func draw(_ item: CanvasItem, in ctx: CGContext) {
         guard let text = item.text, !text.isEmpty else { return }
         let f = NoteText.fit(item, text: text)
         let font = NoteText.font(item, size: f.size)
@@ -202,11 +213,7 @@ final class NoteItemLayer: ItemLayer {
         let halfLeading = (lineHeight - (ascent + descent)) / 2
         let top = NoteText.top(item, height: f.height), room = item.w - NoteText.inset * 2
         ctx.saveGState()
-        if ink.contentsAreFlipped() {
-            ctx.translateBy(x: 0, y: item.h)
-            ctx.scaleBy(x: 1, y: -1)
-        }
-        ctx.textMatrix = .identity
+        ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         for (i, line) in f.lines.enumerated() {
             let width = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
             let x: Double
@@ -215,7 +222,7 @@ final class NoteItemLayer: ItemLayer {
             case "right": x = NoteText.inset + room - width
             default: x = NoteText.inset + (room - width) / 2
             }
-            ctx.textPosition = CGPoint(x: x, y: item.h - (top + Double(i) * lineHeight + halfLeading + ascent))
+            ctx.textPosition = CGPoint(x: x, y: top + Double(i) * lineHeight + halfLeading + ascent)
             CTLineDraw(line, ctx)
         }
         ctx.restoreGState()

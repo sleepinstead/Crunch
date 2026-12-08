@@ -142,7 +142,7 @@ extension AppModel {
     /// Add images: grey placeholders while they upload, then tidy rows at
     /// the chosen spot, selected, and scrolled into view.
     func ingest(_ sources: [ImageSource], at placement: Placement, exact: Bool = false) {
-        guard !sources.isEmpty, canvas.store != nil else { return }
+        guard !sources.isEmpty, let store = canvas.store else { return }
         let world: CGPoint? = {
             switch placement {
             case .cursor: return canvas.pointer.map(canvas.toWorld)
@@ -153,7 +153,7 @@ extension AppModel {
         }()
         let id = UUID().uuidString
         canvas.addPlaceholders(id: id, count: sources.count, at: world, exact: exact)
-        let board = canvas.store?.boardId
+        let view = canvas.view
         Task {
             var assets: [CanvasView.NewAsset] = []
             var errors: [String] = []
@@ -176,9 +176,14 @@ extension AppModel {
             }
             canvas.removePlaceholders(id: id)
             if !errors.isEmpty { toast(errors.count > 1 ? "\(errors.count) images couldn’t be added. \(errors[0])" : errors[0], error: true) }
-            // The board may have changed while uploading; the images go where they were added.
-            guard !assets.isEmpty, canvas.store?.boardId == board else { return }
-            canvas.addAssets(assets, at: world, exact: exact)
+            // Another canvas may have been opened while uploading; the images go where they were added.
+            guard !assets.isEmpty else { return }
+            if canvas.store?.boardId == store.boardId {
+                canvas.addAssets(assets, at: world, exact: exact)
+            } else if projects.contains(where: { $0.id == store.boardId }) {
+                canvas.addAssets(assets, at: world, exact: exact, left: store, view: view)
+                Saver.shared.save([:]) { [weak self] _ in self?.refreshPreviews() }
+            }
         }
     }
 

@@ -9,7 +9,7 @@ enum Menus {
         case "custom": return m.custom ?? []
         case "canvas": return canvas(m, model)
         case "item": return item(model)
-        case "tab": return tab(m, model)
+        case "card": return card(m, model)
         case "layer": return layer(m, model)
         default: return []
         }
@@ -59,14 +59,16 @@ enum Menus {
         return out
     }
 
-    private static func tab(_ m: ContextMenuState, _ model: AppModel) -> [MenuEntry] {
+    /// A canvas on the home page.
+    private static func card(_ m: ContextMenuState, _ model: AppModel) -> [MenuEntry] {
         guard let id = m.projectId, let p = model.projects.first(where: { $0.id == id }) else { return [] }
         return [
-            MenuEntry(label: "Rename", icon: "Pencil", shortcut: model.key("renameBoard")) { model.renameId = id },
-            MenuEntry(label: "Move left", icon: "ChevronLeft", shortcut: model.key("boardLeft"), disabled: model.projects.first?.id == id) { model.shift(board: id, by: -1) },
-            MenuEntry(label: "Move right", icon: "ChevronRight", shortcut: model.key("boardRight"), disabled: model.projects.last?.id == id) { model.shift(board: id, by: 1) },
-            .sep,
-            MenuEntry(label: "Delete board", icon: "Trash2", danger: true) { model.confirmDelete = p },
+            MenuEntry(label: "Open", icon: "FolderOpen") { model.open(board: id) },
+            MenuEntry(label: "Rename", icon: "Pencil") { model.renameId = id },
+            MenuEntry(label: "Duplicate", icon: "CopyPlus") { model.duplicate(board: id) },
+            MenuEntry(label: "Canvas settings", icon: "SlidersHorizontal", iconOnly: true) { model.editBoard(id) },
+            MenuEntry(label: "Export", icon: "Upload", iconOnly: true) { model.exportCanvas(id) },
+            MenuEntry(label: "Delete", icon: "Trash2", danger: true, iconOnly: true) { model.confirmDelete = p },
         ]
     }
 

@@ -139,7 +139,8 @@ enum TestScript {
     private static func modelStep(_ args: [String], _ model: AppModel, _ w: MainWindow) async {
         let what = args.first ?? "", arg = args.count > 1 ? args[1] : ""
         switch what {
-        case "board": if let n = Int(arg), n < model.projects.count { model.select(board: model.projects[n].id) }
+        case "board": if let n = Int(arg), n < model.projects.count { model.open(board: model.projects[n].id) }
+        case "home": if arg == "off" { if let id = model.activeId { model.open(board: id) } } else { model.goHome() }
         case "panel": model.toggle(panel: arg)
         case "popover": model.popover = arg
         case "tour": model.tour = arg == "on"
@@ -186,7 +187,7 @@ enum TestScript {
             model.paste(at: .center, from: pb)
             pb.releaseGlobally()
         case "export":
-            do { try await LibraryAPI.exportLibrary(to: URL(fileURLWithPath: arg)); print("EXPORTED \(arg)") } catch { print("EXPORT FAILED \(error)") }
+            do { try await LibraryAPI.export(canvas: args.count > 2 ? model.projects[Int(args[2]) ?? 0].id : nil, to: URL(fileURLWithPath: arg)); print("EXPORTED \(arg)") } catch { print("EXPORT FAILED \(error)") }
         case "import":
             await model.importBackup(URL(fileURLWithPath: arg))
         case "ax":
@@ -325,6 +326,7 @@ enum TestScript {
             "urlDialog": m.urlDialog != nil,
             "confirmDelete": m.confirmDelete?.name ?? "",
             "trashConfirm": m.trashConfirm?.count ?? 0,
+            "home": m.home,
             "update": m.updateShown ? m.updateVersion ?? "" : "",
             "zoom": (m.zoom * 1000).rounded() / 1000,
             "textTool": m.textTool,

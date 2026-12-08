@@ -36,13 +36,13 @@ final class MainWindow: NSObject, NSWindowDelegate {
         ))
         overlay = OverlayView(host: host)
         sink.view = overlay
-        overlay.capturesAll = { [unowned model] in model.modalOpen }
+        overlay.capturesAll = { [unowned model] in model.modalOpen || model.home }
         super.init()
 
         window.title = "Crunch"
         window.titleVisibility = .hidden
         window.titlebarAppearsTransparent = true
-        window.minSize = NSSize(width: 640, height: 480)
+        window.minSize = NSSize(width: 740, height: 480)
         window.isReleasedWhenClosed = false
         window.backgroundColor = NSColor(srgbRed: 0xF7 / 255, green: 0xF7 / 255, blue: 0xF5 / 255, alpha: 1)
         window.fallbackResponder = root
@@ -56,6 +56,12 @@ final class MainWindow: NSObject, NSWindowDelegate {
         window.delegate = self
         window.center()
         window.setFrameAutosaveName("Crunch")
+        // A frame saved when the window could be smaller.
+        if window.frame.width < window.minSize.width || window.frame.height < window.minSize.height {
+            var f = window.frame
+            f.size = NSSize(width: max(f.width, window.minSize.width), height: max(f.height, window.minSize.height))
+            window.setFrame(f, display: false)
+        }
         model.window = window
         FillCenter.shared.window = window
         keyMonitor = model.installKeys()
@@ -107,7 +113,7 @@ final class MainWindow: NSObject, NSWindowDelegate {
     }
     func windowWillClose(_ notification: Notification) {
         (NSApp.delegate as? AppDelegate)?.mainWindowWillClose()
-        canvas.flushAll()
+        model.saveForQuit()
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         if let clickMonitor { NSEvent.removeMonitor(clickMonitor) }
         if let moveMonitor { NSEvent.removeMonitor(moveMonitor) }
@@ -158,7 +164,7 @@ final class RootContainer: NSView, NSMenuItemValidation {
     // Keys the shortcuts don't use: no beep.
     override func keyDown(with event: NSEvent) {}
 
-    private var free: Bool { !model.modalOpen && !model.tour }
+    private var free: Bool { !model.modalOpen && !model.tour && !model.home }
 
     @objc func undo(_ sender: Any?) { if free { model.cmd("undo") } }
     @objc func redo(_ sender: Any?) { if free { model.cmd("redo") } }

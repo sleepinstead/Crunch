@@ -4,7 +4,7 @@
 
 Crunch stores your boards, images, notes, settings and backups in `~/Library/Application Support/Crunch`. To find that folder, choose **File › Show Library in Finder**. Crunch works offline and has no account, cloud sync, analytics, advertising, telemetry or automatic crash reporting. We don’t receive a copy of your library.
 
-Your library is yours to copy or export with **File › Export Library**. Deleting the library folder removes the data stored there, including local backups. Keep a separate copy if you want to be able to recover it.
+Your library is yours to copy or export with **Settings › Library › Export**. Deleting the library folder removes the data stored there, including local backups. Keep a separate copy if you want to be able to recover it.
 
 ## When the app connects to the internet
 

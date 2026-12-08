@@ -1,7 +1,7 @@
 //! The HTTP API and file serving the canvas UI talks to: paths, validation, error messages
 //! and security headers are a fixed contract, covered by test/api.test.ts.
 
-use crate::archive::{export_library, import_library, manifest};
+use crate::archive::{canvas_manifest, export_library, import_library, manifest};
 use crate::assets::{
     flush_file_deletes, get_asset, image_path, mime_for_ext, store_asset, store_thumb, thumb_name, thumb_path,
 };
@@ -158,6 +158,8 @@ fn project_json(p: &Map<String, Value>) -> Value {
         "bgColor": p["bg_color"],
         "density": if p.get("density").is_none_or(Value::is_null) { json!(1) } else { p["density"].clone() },
         "view": { "x": p["view_x"], "y": p["view_y"], "zoom": p["zoom"] },
+        "look": look(p.get("look")).and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+        "usedAt": or(p, "used_at", "updated_at"),
     })
 }
 
@@ -187,6 +189,8 @@ fn item_json(i: &Map<String, Value>, paths: &Paths) -> Value {
         "fontWeight": i["font_weight"],
         "fontFamily": i["font_family"],
         "note": note_json(i.get("note")),
+        "corners": corners(i.get("corners")).and_then(|s| serde_json::from_str::<Value>(&s).ok()),
+        "shadow": shadow(i.get("shadow")).map(|b| b != 0),
         "x": i["x"],
         "y": i["y"],
         "w": i["w"],
@@ -243,7 +247,7 @@ fn create_project(conn: &Connection, name: &str) -> Result<Map<String, Value>> {
     let pid = uuid();
     let s = read_settings(conn)?;
     let pattern = match s.get("newPattern").and_then(Value::as_str) {
-        Some(p @ ("dots" | "grid" | "plain")) => p.to_string(),
+        Some(p @ ("dots" | "grid" | "lines" | "plain")) => p.to_string(),
         _ => "dots".into(),
     };
     let color = hex_color(s.get("newColor")).unwrap_or_else(|| "#FFFFFF".into());
@@ -432,7 +436,17 @@ async fn post_project(State(st): State<AppState>, headers: HeaderMap, body: Body
         "" => "Untitled".to_string(),
         t => js_slice(t, 120),
     };
-    let p = st.db(move |c, _| create_project(c, &name)).await?;
+    let p = st
+        .db(move |c, _| {
+            tx(c, || -> Result<Map<String, Value>> {
+                let p = create_project(c, &name)?;
+                let pid = as_str(p.get("id")).unwrap_or("").to_string();
+                apply_project(c, &pid, &json!({
+                    "pattern": b.get("pattern"), "bgColor": b.get("bgColor"), "density": b.get("density"), "look": b.get("look"), "used": true,
+                }))
+            })
+        })
+        .await?;
     Ok((StatusCode::CREATED, Json(project_json(&p))).into_response())
 }
 
@@ -444,46 +458,119 @@ async fn patch_project(
 ) -> Result<Json<Value>> {
     let pid = path_id(&pid)?;
     let b = json_body(&headers, body).await?;
-    st.db(move |c, _| {
-        let mut p = get_project(c, &pid)?.ok_or_else(|| HttpError::new(404, "Project not found."))?;
-        if let Some(name) = as_str(b.get("name")) {
-            let t = js_slice(js_trim(name), 120);
-            p.insert("name".into(), json!(if t.is_empty() { "Untitled".to_string() } else { t }));
+    st.db(move |c, _| Ok(Json(project_json(&apply_project(c, &pid, &b)?)))).await
+}
+
+/// Change a canvas: only the fields given, and only valid ones.
+fn apply_project(c: &Connection, pid: &str, b: &Value) -> Result<Map<String, Value>> {
+    let mut p = get_project(c, pid)?.ok_or_else(|| HttpError::new(404, "Project not found."))?;
+    if let Some(name) = as_str(b.get("name")) {
+        let t = js_slice(js_trim(name), 120);
+        p.insert("name".into(), json!(if t.is_empty() { "Untitled".to_string() } else { t }));
+    }
+    if let Some(pat @ ("dots" | "grid" | "lines" | "plain")) = as_str(b.get("pattern")) {
+        p.insert("pattern".into(), json!(pat));
+    }
+    if let Some(color) = hex_color(b.get("bgColor")) {
+        p.insert("bg_color".into(), json!(color));
+    }
+    if let Some(d) = b.get("density").and_then(Value::as_f64).filter(|d| (0.25..=4.0).contains(d)) {
+        p.insert("density".into(), json!(d));
+    }
+    if let Some(l) = b.get("look") {
+        p.insert("look".into(), json!(look(Some(l))));
+    }
+    let now = now_ms();
+    if b.get("used").and_then(Value::as_bool) == Some(true) {
+        p.insert("used_at".into(), json!(now));
+    }
+    if truthy(b.get("view")) {
+        let v = &b["view"];
+        p.insert("view_x".into(), json!(coord(v.get("x"), "view")?));
+        p.insert("view_y".into(), json!(coord(v.get("y"), "view")?));
+        p.insert("zoom".into(), json!(num(v.get("zoom"), "zoom", 0.01, 64.0)?));
+    }
+    let f = |k: &str| p[k].as_f64().unwrap_or(0.0);
+    c.execute(
+        "UPDATE projects SET name = ?, pattern = ?, bg_color = ?, density = ?, view_x = ?, view_y = ?, zoom = ?, look = ?, used_at = ?, updated_at = ? WHERE id = ?",
+        params![
+            p["name"].as_str(),
+            p["pattern"].as_str(),
+            p["bg_color"].as_str(),
+            p.get("density").and_then(Value::as_f64).unwrap_or(1.0),
+            f("view_x"),
+            f("view_y"),
+            f("zoom"),
+            as_str(p.get("look")),
+            p.get("used_at").and_then(Value::as_i64),
+            now,
+            pid
+        ],
+    )?;
+    get_project(c, pid)?.ok_or_else(HttpError::not_found)
+}
+
+/// A canvas's own look, cleaned and as the JSON the library stores; None when it has none. Takes the
+/// object the app sends or the stored JSON.
+pub fn look(v: Option<&Value>) -> Option<String> {
+    let parsed;
+    let o = match v? {
+        Value::Object(o) => o,
+        Value::String(s) if s.len() <= 500 => {
+            parsed = serde_json::from_str::<Value>(s).ok()?;
+            parsed.as_object()?
         }
-        if let Some(pat @ ("dots" | "grid" | "plain")) = as_str(b.get("pattern")) {
-            p.insert("pattern".into(), json!(pat));
-        }
-        if let Some(color) = hex_color(b.get("bgColor")) {
-            p.insert("bg_color".into(), json!(color));
-        }
-        if let Some(d) = b.get("density").and_then(Value::as_f64).filter(|d| (0.25..=4.0).contains(d)) {
-            p.insert("density".into(), json!(d));
-        }
-        if truthy(b.get("view")) {
-            let v = &b["view"];
-            p.insert("view_x".into(), json!(coord(v.get("x"), "view")?));
-            p.insert("view_y".into(), json!(coord(v.get("y"), "view")?));
-            p.insert("zoom".into(), json!(num(v.get("zoom"), "zoom", 0.01, 64.0)?));
-        }
-        let f = |k: &str| p[k].as_f64().unwrap_or(0.0);
-        c.execute(
-            "UPDATE projects SET name = ?, pattern = ?, bg_color = ?, density = ?, view_x = ?, view_y = ?, zoom = ?, updated_at = ? WHERE id = ?",
-            params![
-                p["name"].as_str(),
-                p["pattern"].as_str(),
-                p["bg_color"].as_str(),
-                p.get("density").and_then(Value::as_f64).unwrap_or(1.0),
-                f("view_x"),
-                f("view_y"),
-                f("zoom"),
-                now_ms(),
-                pid
-            ],
-        )?;
-        let fresh = get_project(c, &pid)?.ok_or_else(HttpError::not_found)?;
-        Ok(Json(project_json(&fresh)))
-    })
-    .await
+        _ => return None,
+    };
+    let mut out = Map::new();
+    if let Some(n) = o.get("strength").and_then(Value::as_f64).filter(|n| (0.1..=4.0).contains(n)) {
+        out.insert("strength".into(), json!(n));
+    }
+    (!out.is_empty()).then(|| Value::Object(out).to_string())
+}
+
+/// A copy of a canvas with everything on it.
+async fn duplicate_project(State(st): State<AppState>, UrlPath(pid): UrlPath<String>) -> Result<Response> {
+    let pid = path_id(&pid)?;
+    let p = st
+        .db(move |c, _| {
+            tx(c, || -> Result<Map<String, Value>> {
+                let p = get_project(c, &pid)?.ok_or_else(|| HttpError::new(404, "Project not found."))?;
+                let max: Option<f64> = c.query_row("SELECT MAX(position) FROM projects", [], |r| r.get(0))?;
+                let (new, now) = (uuid(), now_ms());
+                let name = format!("{} copy", js_slice(as_str(p.get("name")).unwrap_or("Untitled"), 115));
+                c.execute(
+                    "INSERT INTO projects (id, name, position, pattern, bg_color, density, view_x, view_y, zoom, look, used_at, created_at, updated_at)
+                     SELECT ?, ?, ?, pattern, bg_color, density, view_x, view_y, zoom, look, ?, ?, ? FROM projects WHERE id = ?",
+                    params![new, name, max.unwrap_or(0.0) + 1.0, now, now, now, pid],
+                )?;
+                let ids = |sql: &str| -> Result<Vec<String>> {
+                    Ok(c.prepare(sql)?.query_map([&pid], |r| r.get(0))?.collect::<rusqlite::Result<_>>()?)
+                };
+                let mut groups = std::collections::HashMap::new();
+                for g in ids("SELECT id FROM groups WHERE project_id = ?")? {
+                    let copy = uuid();
+                    c.execute(
+                        "INSERT INTO groups (id, project_id, name, created_at) SELECT ?, ?, name, ? FROM groups WHERE id = ?",
+                        params![copy, new, now, g],
+                    )?;
+                    groups.insert(g, copy);
+                }
+                for i in ids("SELECT id FROM items WHERE project_id = ?")? {
+                    let group: Option<String> = c.query_row("SELECT group_id FROM items WHERE id = ?", [&i], |r| r.get(0))?;
+                    c.execute(
+                        "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow, group_id, name,
+                           locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
+                         SELECT ?, ?, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow, ?, name,
+                           locked, hidden, opacity, x, y, w, h, z, rotation, ?, ? FROM items WHERE id = ?",
+                        params![uuid(), new, group.and_then(|g| groups.get(&g).cloned()), now, now, i],
+                    )?;
+                }
+                get_project(c, &new)?.ok_or_else(HttpError::not_found)
+            })
+        })
+        .await?;
+    Ok((StatusCode::CREATED, Json(project_json(&p))).into_response())
 }
 
 async fn reorder_projects(State(st): State<AppState>, headers: HeaderMap, body: Body) -> Result<Json<Value>> {
@@ -535,14 +622,39 @@ pub fn note(v: Option<&Value>) -> Option<String> {
     )
 }
 
+/// An image's corner radii, clockwise from the top left, as the JSON the library stores; None for the
+/// app's setting. Takes the array the app sends or the stored JSON.
+pub fn corners(v: Option<&Value>) -> Option<String> {
+    let parsed;
+    let a = match v? {
+        Value::Array(a) => a,
+        Value::String(s) if s.len() <= 200 => {
+            parsed = serde_json::from_str::<Value>(s).ok()?;
+            parsed.as_array()?
+        }
+        _ => return None,
+    };
+    let r: Vec<f64> = a.iter().filter_map(Value::as_f64).filter(|n| (0.0..=100_000.0).contains(n)).collect();
+    (a.len() == 4 && r.len() == 4).then(|| json!(r).to_string())
+}
+
+/// Whether an image has a shadow (the app's true or false, or the stored 1 or 0); None for the app's setting.
+pub fn shadow(v: Option<&Value>) -> Option<i64> {
+    match v? {
+        Value::Bool(b) => Some(i64::from(*b)),
+        Value::Number(n) => n.as_i64().map(|n| i64::from(n != 0)),
+        _ => None,
+    }
+}
+
 /// The stored note as the app reads it: an object, or null.
 fn note_json(v: Option<&Value>) -> Value {
     note(v).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
 }
 
-const TRASH_ITEM: &str = "INSERT OR REPLACE INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note,
+const TRASH_ITEM: &str = "INSERT OR REPLACE INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow,
      group_id, group_name, name, locked, hidden, opacity, x, y, w, h, z, rotation, deleted_at)
-   SELECT i.id, i.project_id, p.name, i.kind, i.asset_id, i.text, i.font_size, i.color, i.font_weight, i.font_family, i.note,
+   SELECT i.id, i.project_id, p.name, i.kind, i.asset_id, i.text, i.font_size, i.color, i.font_weight, i.font_family, i.note, i.corners, i.shadow,
      i.group_id, g.name, i.name, i.locked, i.hidden, i.opacity, i.x, i.y, i.w, i.h, i.z, i.rotation, ?
    FROM items i JOIN projects p ON p.id = i.project_id LEFT JOIN groups g ON g.id = i.group_id
    WHERE i.id = ?";
@@ -645,9 +757,9 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                 let f = |k: &str, d: f64| t.get(k).and_then(Value::as_f64).unwrap_or(d);
                 let sv = |k: &str| as_str(t.get(k)).map(String::from);
                 c.execute(
-                    "INSERT OR REPLACE INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, group_id, name,
+                    "INSERT OR REPLACE INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow, group_id, name,
                        locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     params![
                         tid,
                         project_id,
@@ -659,6 +771,8 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                         t.get("font_weight").and_then(Value::as_i64),
                         font_family(t.get("font_family")),
                         note(t.get("note")),
+                        corners(t.get("corners")),
+                        shadow(t.get("shadow")),
                         group_id,
                         sv("name"),
                         i64::from(truthy(t.get("locked"))),
@@ -785,13 +899,13 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                 };
                 c.prepare_cached(
                     "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, x, y, w, h, z, rotation,
-                       group_id, name, locked, hidden, opacity, font_weight, font_family, note, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       group_id, name, locked, hidden, opacity, font_weight, font_family, note, corners, shadow, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON CONFLICT(id) DO UPDATE SET x = excluded.x, y = excluded.y, w = excluded.w, h = excluded.h,
                        z = excluded.z, rotation = excluded.rotation, text = excluded.text, font_size = excluded.font_size,
                        color = excluded.color, group_id = excluded.group_id, name = excluded.name, locked = excluded.locked,
                        hidden = excluded.hidden, opacity = excluded.opacity, font_weight = excluded.font_weight, font_family = excluded.font_family,
-                       note = excluded.note,
+                       note = excluded.note, corners = excluded.corners, shadow = excluded.shadow,
                        updated_at = excluded.updated_at",
                 )?
                 .execute(params![
@@ -816,6 +930,8 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                     weight,
                     family,
                     sticky,
+                    if is_text { None } else { corners(it.get("corners")) },
+                    if is_text { None } else { shadow(it.get("shadow")) },
                     now,
                     now
                 ])?;
@@ -972,6 +1088,23 @@ impl Write for ChannelWriter {
 
 async fn export(State(st): State<AppState>) -> Result<Response> {
     let m = st.db(|c, _| manifest(c)).await?;
+    Ok(send_archive(st, m, &format!("crunch-backup-{}", iso_day())))
+}
+
+async fn export_project(State(st): State<AppState>, UrlPath(pid): UrlPath<String>) -> Result<Response> {
+    let pid = path_id(&pid)?;
+    let m = st
+        .db(move |c, _| {
+            if !project_exists(c, &pid)? {
+                return Err(HttpError::new(404, "Project not found."));
+            }
+            canvas_manifest(c, &pid)
+        })
+        .await?;
+    Ok(send_archive(st, m, "crunch-canvas"))
+}
+
+fn send_archive(st: AppState, m: Value, name: &str) -> Response {
     let paths = st.store.paths.clone();
     let (tx, mut rx) = tokio::sync::mpsc::channel::<std::io::Result<Bytes>>(4);
     tokio::task::spawn_blocking(move || {
@@ -988,15 +1121,14 @@ async fn export(State(st): State<AppState>) -> Result<Response> {
         }
     });
     let stream = futures_util::stream::poll_fn(move |cx| rx.poll_recv(cx));
-    let day = iso_day();
-    Ok((
+    (
         [
             (header::CONTENT_TYPE, "application/x-tar".to_string()),
-            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"crunch-backup-{day}.crunch\"")),
+            (header::CONTENT_DISPOSITION, format!("attachment; filename=\"{name}.crunch\"")),
         ],
         Body::from_stream(stream),
     )
-        .into_response())
+        .into_response()
 }
 
 async fn import(State(st): State<AppState>, body: Body) -> Result<Json<Value>> {
@@ -1108,6 +1240,8 @@ pub fn router(store: Arc<Store>) -> Router {
         .route("/projects", get(list_projects).post(post_project))
         .route("/projects/reorder", post(reorder_projects))
         .route("/projects/{id}", axum::routing::patch(patch_project).delete(delete_project))
+        .route("/projects/{id}/export", get(export_project))
+        .route("/projects/{id}/duplicate", post(duplicate_project))
         .route("/projects/{id}/items", get(list_items))
         .route("/projects/{id}/groups", get(list_groups))
         .route("/trash", get(list_trash).delete(purge))

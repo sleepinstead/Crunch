@@ -86,10 +86,9 @@ final class OverlayLayer: StillLayer {
         guard let it else { hover.path = nil; return }
         let w = it.w * v.zoom, h = it.h * v.zoom
         let inset = 0.75
-        let r = max(0, (it.isText ? 0 : radius) * v.zoom - inset)
         let rect = CGRect(x: -w / 2 + inset, y: -h / 2 + inset, width: max(0, w - 2 * inset), height: max(0, h - 2 * inset))
         var t = CGAffineTransform(translationX: (it.x + it.w / 2) * v.zoom + v.x, y: (it.y + it.h / 2) * v.zoom + v.y).rotated(by: it.degrees * Geo.rad)
-        hover.path = CGPath(roundedRect: rect, cornerWidth: min(r, rect.width / 2), cornerHeight: min(r, rect.height / 2), transform: &t)
+        hover.path = CGPath.rounded(rect, it.radii(radius).map { max(0, $0 * v.zoom - inset) }).copy(using: &t)
     }
 
     /// Selection boxes; corner handles for one unlocked layer (or the group box of several).

@@ -81,7 +81,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        window?.canvas.flushAll()
+        model?.saveForQuit()
         Core.stop()
     }
 
@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if item.action == #selector(toggleSidebar(_:)) { item.title = model.sidebarOpen ? "Hide Sidebar" : "Show Sidebar" }
         // Board commands wait while a field is being edited (⌘D or ⌘G in a rename field).
         let boardOnly: [Selector] = [#selector(groupLayers(_:)), #selector(ungroupLayers(_:)), #selector(toggleLock(_:)), #selector(toggleHide(_:)),
-                                     #selector(bringToFront(_:)), #selector(sendToBack(_:)), #selector(rotate90(_:)), #selector(duplicateLayers(_:)), #selector(addText(_:)), #selector(addNote(_:))]
+                                     #selector(bringToFront(_:)), #selector(sendToBack(_:)), #selector(rotate90(_:)), #selector(duplicateLayers(_:)), #selector(addText(_:)), #selector(addNote(_:)), #selector(goHome(_:))]
         if boardOnly.contains(action) && model.editingText { return false }
         return model.canRun(action)
     }
@@ -154,10 +154,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         }
     }
 
-    @objc func newBoard(_ sender: Any?) { model?.createBoard() }
+    @objc func newBoard(_ sender: Any?) { model?.newBoard() }
+    @objc func goHome(_ sender: Any?) { model?.goHome() }
+    @objc func canvasSettings(_ sender: Any?) { if let model, let id = model.activeId { model.editBoard(id) } }
     @objc func addImages(_ sender: Any?) { model?.chooseUpload(at: .center) }
     @objc func addFromURL(_ sender: Any?) { model?.urlDialog = .center }
-    @objc func exportLibrary(_ sender: Any?) { model?.exportLibrary() }
+    @objc func exportCanvas(_ sender: Any?) { if let model, let id = model.activeId { model.exportCanvas(id) } }
     @objc func importBackup(_ sender: Any?) { model?.importBackup() }
 
     @objc func revealLibrary(_ sender: Any?) {
@@ -182,7 +184,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                     switch result {
                     case .success(let m):
                         model.toast(m)
-                        Task { await model.loadProjects(); model.cmd("reload") }
+                        Task { await model.loadProjects(); if !model.home { model.cmd("reload") } }
                     case .failure(let e): model.toast(e.message, error: true)
                     }
                 }

@@ -20,11 +20,11 @@ private func tourSteps(_ t: Tone) -> [TourStep] {
         TourStep(kicker: "Collect", title: "Paste anything",
                  text: Text("Copy an image or a link and press ") + strong("⌘V", t) + Text(". You can also drop files anywhere. Crunch saves the full file."), ink: .hex(0x2383E2), scene: 1),
         TourStep(kicker: "Arrange", title: "Drag, and it snaps",
-                 text: Text("Edges, centres and even spacing light up as you move things, so boards line up without trying."), ink: .hex(0xD23F8F), scene: 2),
+                 text: Text("Edges, centres and even spacing light up as you move things, so canvases line up without trying."), ink: .hex(0xD23F8F), scene: 2),
         TourStep(kicker: "Organise", title: "Group what belongs together",
                  text: Text("Select a few and press ") + strong("⌘G", t) + Text(". Rename, lock or hide them from Layers in the sidebar."), ink: .hex(0x0F7B6C), scene: 3),
-        TourStep(kicker: "Make it yours", title: "Set the mood of each board",
-                 text: Text("Pick a background colour and a pattern for every project. Each tab in the dock is its own board."), ink: .hex(0x7254C4), scene: 4),
+        TourStep(kicker: "Make it yours", title: "Set the mood of each canvas",
+                 text: Text("Pick a background colour and a pattern for every canvas. They all live on the home page."), ink: .hex(0x7254C4), scene: 4),
     ]
 }
 
@@ -123,8 +123,7 @@ struct OnboardingView: View {
             .background(RoundedRectangle(cornerRadius: Metric.Radius.sheet).fill(t.surface))
             .clipShape(RoundedRectangle(cornerRadius: Metric.Radius.sheet))
             .overlay(RoundedRectangle(cornerRadius: Metric.Radius.sheet).strokeBorder(Color.hex(0x0F0F0F, 0.06), lineWidth: 1))
-            .shadow(color: .hex(0x0F0F0F, 0.35 * 0.7), radius: 26, y: 24)
-            .shadow(color: .hex(0x0F0F0F, 0.12), radius: 8, y: 6)
+            .elevation(.popup, dark: t.dark)
             .scaleEffect(shown && !leaving ? 1 : (leaving ? 0.98 : 0.97))
             .offset(y: shown && !leaving ? 0 : (leaving ? 6 : 14))
             .opacity(shown && !leaving ? 1 : 0)

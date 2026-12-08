@@ -137,7 +137,7 @@ struct NoteBar: View {
         let t: Tone, padding: CGFloat
         func body(content: Content) -> some View {
             content.padding(padding)
-                .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).dockShadow(t, radius: Metric.Radius.panel))
+                .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).elevation(.panel, t, radius: Metric.Radius.panel))
         }
     }
 }

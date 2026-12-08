@@ -18,9 +18,9 @@ struct SidebarView: View {
     @Environment(\.tone) private var t
     @Environment(\.motion) private var motion
     @State private var frame: CGRect = .zero
+    private var shown: Bool { model.sidebarOpen && !model.home }
 
-    /// The header row at the top of the sidebar: the traffic lights on the left (part of the
-    /// sidebar, sliding with it), the close-sidebar button on the right.
+    /// The header row (the traffic lights, part of the sidebar and sliding with it) and the footer.
     static let headerHeight: CGFloat = 40
     /// The sidebar's top: the same 12 pt margin as every other edge.
     static let top: CGFloat = 12
@@ -30,15 +30,15 @@ struct SidebarView: View {
             .movesAsOne()
             .frame(width: min(280, size.width - 24), height: max(0, size.height - 24))
             // It comes and goes as Recently deleted does.
-            .offset(x: model.sidebarOpen || motion == 0 ? 12 : -min(280, size.width - 24) - 24, y: Self.top)
-            .opacity(model.sidebarOpen ? 1 : 0)
-            .animation(Ease.drawer(model.sidebarOpen, motion: motion), value: model.sidebarOpen)
-            .allowsHitTesting(model.sidebarOpen)
+            // Off screen while hidden, always: that is what keeps Tab out of it.
+            .offset(x: shown ? 12 : -min(280, size.width - 24) - 24, y: Self.top)
+            .opacity(shown ? 1 : 0)
+            .animation(motion == 0 ? nil : Ease.drawer(shown, motion: motion), value: shown)
+            .allowsHitTesting(shown)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
-    /// Traffic lights on the left, the close button on the right; the rest of the row drags the
-    /// window, like a title bar.
+    /// The traffic lights, and the way home; the rest of the row drags the window, like a title bar.
     private var header: some View {
         ZStack {
             WindowDragArea()
@@ -47,20 +47,31 @@ struct SidebarView: View {
                 // and the dots sit 1 pt inside their 14 pt frames.
                 TrafficLights().padding(.leading, 3)
                 Spacer()
-                // The shortcut, quietly, beside the button it triggers.
-                if let k = model.key("toggleSidebar") { Kbd(text: k, plain: true).accessibilityHidden(true) }
-                Button {
-                    model.cancelPeek()
-                    model.sidebarPeek = false
-                    model.sidebarOpen = false
-                } label: {
-                    SidebarGlyph().frame(width: 17, height: 13.4).frame(width: Metric.small, height: Metric.small)
-                }
-                .buttonStyle(ChipStyle(still: true))
-                .accessibilityLabel("Hide sidebar")
+                Button { model.goHome() } label: { Icon("House", size: 16).frame(width: Metric.small, height: Metric.small) }
+                    .buttonStyle(ChipStyle(still: true))
+                    .accessibilityLabel("Home")
             }
             .padding(.horizontal, 8)
         }
+        .frame(height: Self.headerHeight)
+    }
+
+    /// Hides the sidebar, at its bottom left, with the shortcut quietly beside it.
+    private var footer: some View {
+        HStack(spacing: 4) {
+            Button {
+                model.cancelPeek()
+                model.sidebarPeek = false
+                model.sidebarOpen = false
+            } label: {
+                SidebarGlyph().frame(width: 17, height: 13.4).frame(width: Metric.small, height: Metric.small)
+            }
+            .buttonStyle(ChipStyle(still: true))
+            .accessibilityLabel("Hide sidebar")
+            if let k = model.key("toggleSidebar") { Kbd(text: k, plain: true).accessibilityHidden(true) }
+            Spacer()
+        }
+        .padding(.horizontal, 8)
         .frame(height: Self.headerHeight)
     }
 
@@ -86,7 +97,7 @@ struct SidebarView: View {
             ScrollViewReader { proxy in
                 ScrollView {
                     LayersTab()
-                        .padding(.horizontal, 6).padding(.bottom, 64)
+                        .padding(.horizontal, 6).padding(.bottom, 12)
                 }
                 // The selected layer stays in view when the design section opens above it.
                 .onChange(of: model.selection) { sel in
@@ -94,16 +105,18 @@ struct SidebarView: View {
                     withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) }
                 }
             }
+            Rectangle().fill(t.border).frame(height: 1)
+            footer
         }
         // Clip the content to the corners first, then draw the surface, hairline and shadow
         // outside it (clipping after the shadow cut it off: the panel vanished on light boards).
         .clipShape(RoundedRectangle(cornerRadius: Metric.Radius.panel))
-        .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).dockShadow(t, radius: Metric.Radius.panel))
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).elevation(.panel, t, radius: Metric.Radius.panel))
         .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
-        .chrome(model.sidebarOpen)
+        .chrome(shown)
         // A closed sidebar's controls are off screen: out of the keyboard's way too.
-        .environment(\.focusScope, model.sidebarOpen ? model.chrome : nil)
-        .accessibilityHidden(!model.sidebarOpen)
+        .environment(\.focusScope, shown ? model.chrome : nil)
+        .accessibilityHidden(!shown)
         // Where it is, for hover peeking (UI/SidebarPeek.swift).
         .anchor("sidebar:panel")
     }
@@ -413,7 +426,7 @@ struct DesignTab: View {
         let ids = sel.map(\.id)
         let one = sel.count == 1 ? sel[0] : nil
         let live = Geo.boundsOf(sel) ?? .zero
-        let texts = sel.filter(\.isText)
+        let texts = sel.filter(\.isText), images = sel.filter { !$0.isText }
         let allText = texts.count == sel.count
         let units = Set(sel.map { $0.groupId?.isEmpty == false ? $0.groupId! : $0.id }).count
         let grouped = sel.contains { $0.groupId?.isEmpty == false }
@@ -446,6 +459,7 @@ struct DesignTab: View {
                     field(icon: "RotateCw", tip: "Rotation", same(sel.map { ($0.degrees * 10).rounded() / 10 }), ids: ids, suffix: "°", snap: 15) { v, _ in { it in var c = it; c.rotation = Geo.normDeg(v); return c } }
                     field(icon: "Blend", tip: "Opacity", same(sel.map { (($0.opacity ?? 1) * 100).rounded() }), ids: ids, min: 0, max: 100, suffix: "%") { v, _ in { it in var c = it; c.opacity = v / 100; return c } }
                 }
+                if !images.isEmpty { corners(images) }
             }
             if allText {
                 section {
@@ -486,12 +500,50 @@ struct DesignTab: View {
                     let allLocked = sel.allSatisfy(\.isLocked), allHidden = sel.allSatisfy(\.isHidden)
                     arrangeBtn(allLocked ? "LockOpen" : "Lock", allLocked ? "Unlock" : "Lock", model.key("lock")) { model.cmd("toggleFlag", ["ids": ids, "flag": "locked"]) }
                     arrangeBtn(allHidden ? "Eye" : "EyeOff", allHidden ? "Show" : "Hide", model.key("hide")) { model.cmd("toggleFlag", ["ids": ids, "flag": "hidden"]) }
+                    let shadowed = !images.isEmpty && images.allSatisfy { $0.shadow ?? model.settings.imageShadow }
+                    arrangeBtn("Shadow", shadowed ? "Remove shadow" : "Add shadow", nil, on: shadowed, disabled: images.isEmpty) {
+                        model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: images.map { ($0.id, ["shadow": !shadowed]) })])
+                    }
                     Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 4)
                     arrangeBtn("BringToFront", "Bring to front", model.key("bringToFront")) { model.cmd("restack", ["where": "front"]) }
                     arrangeBtn("SendToBack", "Send to back", model.key("sendToBack")) { model.cmd("restack", ["where": "back"]) }
                     Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 4)
                     arrangeBtn("Trash2", "Delete", "⌫", danger: true) { model.cmd("delete") }
                 }
+            }
+        }
+    }
+
+    // MARK: Corners
+
+    /// Each corner on its own, opened with the button beside the radius.
+    @State private var eachCorner = false
+
+    /// The images' corner radius, as in Figma: one number, or one per corner.
+    @ViewBuilder private func corners(_ images: [CanvasItem]) -> some View {
+        let usual = model.settings.imageRadius
+        let ids = images.map(\.id), radii = images.map { $0.radii(usual) }
+        // Past half of the shortest side there is nothing left to round.
+        let most = images.map { (min($0.w, $0.h) / 2).rounded(.up) }.max() ?? 0
+        let all = same(radii).flatMap { r in r.allSatisfy { $0 == r[0] } ? r[0] : nil }
+        HStack(spacing: 6) {
+            field(icon: "CornerTL", tip: "Corner radius", all, ids: ids, min: 0, max: most) { v, _ in { it in var c = it; c.corners = [v, v, v, v]; return c } }
+            IconButton(icon: "Corners", on: eachCorner, size: 28, iconSize: 15, tip: "Each corner") { eachCorner.toggle() }
+        }
+        .padding(.bottom, eachCorner ? 6 : 0)
+        if eachCorner {
+            grid2 { corner(0, "CornerTL", "Top left", radii, ids, most, usual); corner(1, "CornerTR", "Top right", radii, ids, most, usual) }
+            HStack(spacing: 6) { corner(3, "CornerBL", "Bottom left", radii, ids, most, usual); corner(2, "CornerBR", "Bottom right", radii, ids, most, usual) }
+        }
+    }
+
+    private func corner(_ i: Int, _ icon: String, _ name: String, _ radii: [[Double]], _ ids: [String], _ most: Double, _ usual: Double) -> some View {
+        field(icon: icon, tip: "\(name) radius", same(radii.map { $0[i] }), ids: ids, min: 0, max: most) { v, _ in
+            { it in
+                var c = it, r = it.radii(usual)
+                r[i] = v
+                c.corners = r
+                return c
             }
         }
     }
@@ -542,8 +594,8 @@ struct DesignTab: View {
     private func label(_ s: String) -> some View { Text(s).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).padding(.bottom, 8) }
     private func grid2<C: View>(@ViewBuilder _ c: () -> C) -> some View { HStack(spacing: 6) { c() }.padding(.bottom, 6) }
 
-    private func arrangeBtn(_ icon: String, _ tip: String, _ key: String?, disabled: Bool = false, danger: Bool = false, _ action: @escaping () -> Void) -> some View {
-        IconButton(icon: icon, size: 28, iconSize: 15, tip: tip, tipKey: key, danger: danger, action: action)
+    private func arrangeBtn(_ icon: String, _ tip: String, _ key: String?, on: Bool = false, disabled: Bool = false, danger: Bool = false, _ action: @escaping () -> Void) -> some View {
+        IconButton(icon: icon, on: on, size: 28, iconSize: 15, tip: tip, tipKey: key, danger: danger, action: action)
             .disabled(disabled)
             .frame(maxWidth: .infinity)
     }

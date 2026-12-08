@@ -10,7 +10,7 @@ struct Toast: Identifiable, Equatable {
 struct ContextMenuState: Equatable {
     let point: CGPoint
     let world: CGPoint
-    let kind: String  // canvas | item | tab | layer
+    let kind: String  // canvas | item | card | layer
     var projectId: String?
     var layerIds: [String] = []
     /// A menu with its own entries (e.g. the font weight list).
@@ -45,6 +45,10 @@ final class AppModel: ObservableObject {
     @Published var activeId: String? {
         didSet { if let activeId { UserDefaults.standard.set(activeId, forKey: "crunch.activeProject") } }
     }
+    /// The home page, where every canvas lives (UI/HomeView.swift), is in front.
+    @Published var home = true
+    /// The new canvas popup, or a canvas's settings.
+    @Published var canvasDialog: CanvasDraft? { didSet { if oldValue == nil, canvasDialog != nil { modalOpened() } } }
     @Published var settings = AppSettings()
     @Published var panel: String?  // trash
     @Published var sidebarOpen = false
@@ -119,7 +123,13 @@ final class AppModel: ObservableObject {
         self.updater = updater
         activeId = UserDefaults.standard.string(forKey: "crunch.activeProject")
         canvas.host = self
+        canvas.isHidden = true
+        // The home page has no canvas to take its tone from: it follows the Mac.
+        appearance = NSApp.observe(\.effectiveAppearance) { [weak self] _, _ in
+            DispatchQueue.main.async { if self?.home == true { self?.objectWillChange.send() } }
+        }
     }
+    private var appearance: NSKeyValueObservation?
 
     var active: Project? { projects.first { $0.id == activeId } }
 
@@ -128,7 +138,7 @@ final class AppModel: ObservableObject {
         switch settings.uiTheme {
         case "light": return .of(dark: false, accent: settings.accent)
         case "dark": return .of(dark: true, accent: settings.accent)
-        default: return canvasTone
+        default: return home ? .of(dark: NSApp.effectiveAppearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua, accent: settings.accent) : canvasTone
         }
     }
     /// The canvas's tone (things drawn on the board follow the board, whatever the theme).
@@ -146,7 +156,7 @@ final class AppModel: ObservableObject {
                 settings = AppSettings(raw: raw)
                 AppMenu.apply(settings.shortcuts)
             }
-            showActive()
+            refreshPreviews()
         }
         if !UserDefaults.standard.bool(forKey: "crunch.onboarded") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.tour = true }
@@ -163,30 +173,80 @@ final class AppModel: ObservableObject {
         do {
             let ps = try await LibraryAPI.projects()
             projects = ps
-            if !ps.contains(where: { $0.id == activeId }) { activeId = ps.first?.id }
+            if !ps.contains(where: { $0.id == activeId }) { activeId = recent.first?.id }
+            refreshPreviews()
         } catch {
-            toast("Couldn’t load boards: \(error.localizedDescription)", error: true)
+            toast("Couldn’t load your canvases: \(error.localizedDescription)", error: true)
         }
     }
 
     /// Give the canvas the active board and the settings it uses.
     func showActive() {
-        guard let p = active else { return }
-        canvas.show(board: Board(id: p.id, pattern: p.pattern, bgColor: p.bgColor, density: p.density, view: p.view), settings: settings.canvas)
+        // Nothing is opened behind the home page.
+        guard let p = active, !home || canvas.board?.id == p.id else { return }
+        canvas.show(board: p.board, settings: settings.canvas)
     }
 
-    func select(board id: String) {
-        guard id != activeId, projects.contains(where: { $0.id == id }) else { return }
-        // Keep the old board's view (the canvas saves it; remember it here too).
-        if let old = activeId, let i = projects.firstIndex(where: { $0.id == old }) { projects[i].view = canvas.view }
+    /// The canvases, last used first: the home page's order.
+    var recent: [Project] { projects.sorted { ($0.usedAt ?? 0) > ($1.usedAt ?? 0) } }
+
+    /// Open a canvas, from the home page or another canvas.
+    func open(board id: String) {
+        guard projects.contains(where: { $0.id == id }), !modalOpen else { return }
+        if !home, id == activeId { return }
+        if canvas.board?.id != id {
+            // Keep the old canvas's view (the canvas saves it; remember it here too).
+            if let old = canvas.board?.id, let i = projects.firstIndex(where: { $0.id == old }) { projects[i].view = canvas.view }
+            loaded = false
+            items = []
+            selection = []
+            groups = [:]
+        }
+        dismissTransient()
+        FillCenter.shared.close()
+        panel = nil
+        renameId = nil
+        leaveChrome()
         activeId = id
-        loaded = false
-        items = []
-        selection = []
-        groups = [:]
-        menu = nil
-        popover = nil
+        canvas.isHidden = false
+        withAnimation(Ease.popup(true, motion: motion)) { home = false }
         showActive()
+        markUsed(id)
+        window?.makeFirstResponder(nil)
+    }
+
+    /// Back to the home page. What was being done on the canvas is finished and saved.
+    func goHome() {
+        guard !home, !modalOpen, !tour else { return }
+        canvas.command("escape", [:])
+        canvas.finishEdit()
+        canvas.command("textTool", ["on": false])
+        canvas.command("select", ["ids": [String]()])
+        setSpace(false)
+        canvas.flushView()
+        dismissTransient()
+        FillCenter.shared.close()
+        Tips.shared.hide()
+        panel = nil
+        leaveChrome()
+        cancelPeek()
+        if sidebarPeek { sidebarPeek = false; sidebarOpen = false }
+        if let activeId { markUsed(activeId) }
+        withAnimation(Ease.popup(true, motion: motion)) { home = true }
+        window?.makeFirstResponder(nil)
+        // Once the last changes are written, so its picture shows them.
+        Saver.shared.save([:]) { [weak self] _ in self?.refreshPreviews() }
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in if self?.home == true { self?.canvas.isHidden = true } }
+    }
+
+    func refreshPreviews() {
+        if home { CanvasPreviews.shared.refresh(recent, settings: settings.canvas) }
+    }
+
+    private func markUsed(_ id: String) {
+        guard let i = projects.firstIndex(where: { $0.id == id }) else { return }
+        projects[i].usedAt = Date().timeIntervalSince1970 * 1000
+        Task { try? await LibraryAPI.updateProject(id, ["used": true]) }
     }
 
     // MARK: Toasts
@@ -218,6 +278,7 @@ final class AppModel: ObservableObject {
     func change(_ patch: [String: Any], _ apply: (inout AppSettings) -> Void) {
         apply(&settings)
         showActive()
+        if patch["imageRadius"] != nil || patch["imageShadow"] != nil { refreshPreviews() }
         Task {
             do { try await LibraryAPI.updateSettings(patch) } catch { toast("Couldn’t save settings: \(error.localizedDescription)", error: true) }
         }
@@ -251,6 +312,9 @@ final class AppModel: ObservableObject {
         if let v = patch["pattern"] as? String { projects[i].pattern = v }
         if let v = patch["bgColor"] as? String { projects[i].bgColor = v }
         if let v = patch["density"] as? Double { projects[i].density = v }
+        if let v = patch["look"] as? [String: Any] {
+            projects[i].look = CanvasLook(strength: v["strength"] as? Double)
+        }
         if id == activeId { showActive() }
         var merged = saveTimers[id]?.patch ?? [:]
         merged.merge(patch) { _, n in n }
@@ -264,13 +328,70 @@ final class AppModel: ObservableObject {
         saveTimers[id] = (merged, timer)
     }
 
-    func createBoard() {
+    /// Quitting: names and looks still waiting are written now, and the open canvas counts as used.
+    func saveForQuit() {
+        var patches = saveTimers.mapValues { p in p.timer.invalidate(); return p.patch }
+        saveTimers = [:]
+        if !home, let activeId { patches[activeId, default: [:]]["used"] = true }
+        for (id, patch) in patches { CanvasAPI.saveProject(id, patch) }
+        canvas.flushAll()
+    }
+
+    /// Write everything still waiting to be saved.
+    func savePending() async {
+        for (id, pending) in saveTimers {
+            pending.timer.invalidate()
+            saveTimers[id] = nil
+            try? await LibraryAPI.updateProject(id, pending.patch)
+        }
+        canvas.flushView()
+        await withCheckedContinuation { c in Saver.shared.save([:]) { _ in c.resume() } }
+    }
+
+    /// The new canvas popup, starting from Settings › Canvas › New canvases.
+    func newBoard() {
+        guard canvasDialog == nil, !modalOpen, !tour else { return }
+        canvasDialog = CanvasDraft(settings: settings)
+    }
+
+    /// A canvas's settings.
+    func editBoard(_ id: String) {
+        guard let p = projects.first(where: { $0.id == id }), !modalOpen, !tour else { return }
+        canvasDialog = CanvasDraft(p)
+    }
+
+    /// Make the new canvas, or change the one being edited.
+    func finish(_ d: CanvasDraft) {
+        let name = d.name.trimmingCharacters(in: .whitespaces)
+        var fields: [String: Any] = ["name": name.isEmpty ? "Untitled" : String(name.prefix(120)), "pattern": d.pattern, "bgColor": d.color, "density": d.density]
+        fields["look"] = CanvasLook.json(strength: d.strength)
+        canvasDialog = nil
+        if let id = d.id {
+            save(board: id, fields)
+            refreshPreviews()
+            return
+        }
         Task {
             do {
-                let p = try await LibraryAPI.createProject("Untitled")
+                let p = try await LibraryAPI.createProject(fields)
                 projects.append(p)
-                select(board: p.id)
-                renameId = p.id
+                open(board: p.id)
+            } catch { toast(error.localizedDescription, error: true) }
+        }
+    }
+
+    func rename(board id: String, to name: String?) {
+        renameId = nil
+        guard let name = name?.trimmingCharacters(in: .whitespaces), !name.isEmpty, name != projects.first(where: { $0.id == id })?.name else { return }
+        save(board: id, ["name": String(name.prefix(120))])
+    }
+
+    func duplicate(board id: String) {
+        Task {
+            do {
+                let p = try await LibraryAPI.duplicateProject(id)
+                withAnimation(Ease.popup(true, motion: motion)) { projects.append(p) }
+                refreshPreviews()
             } catch { toast(error.localizedDescription, error: true) }
         }
     }
@@ -278,33 +399,13 @@ final class AppModel: ObservableObject {
     func delete(board target: Project) {
         Task {
             do {
+                saveTimers.removeValue(forKey: target.id)?.timer.invalidate()
                 try await LibraryAPI.deleteProject(target.id)
-                let idx = projects.firstIndex { $0.id == target.id } ?? 0
-                var rest = projects.filter { $0.id != target.id }
-                if rest.isEmpty { rest.append(try await LibraryAPI.createProject("Inspiration")) }
-                let wasActive = activeId == target.id
-                projects = rest
-                if wasActive {
-                    activeId = nil
-                    select(board: rest[max(0, min(idx, rest.count - 1))].id)
-                }
+                withAnimation(Ease.popup(true, motion: motion)) { projects.removeAll { $0.id == target.id } }
+                if activeId == target.id { activeId = recent.first?.id }
+                refreshPreviews()
             } catch { toast(error.localizedDescription, error: true) }
         }
-    }
-
-    func reorder(_ ids: [String]) {
-        projects = ids.compactMap { id in projects.first { $0.id == id } }
-        Task {
-            do { try await LibraryAPI.reorderProjects(ids) } catch { toast(error.localizedDescription, error: true) }
-        }
-    }
-
-    /// Move a board one place left or right.
-    func shift(board id: String, by: Int) {
-        var ids = projects.map(\.id)
-        guard let i = ids.firstIndex(of: id), i + by >= 0, i + by < ids.count else { return }
-        ids.swapAt(i, i + by)
-        reorder(ids)
     }
 
     /// Open the Settings window.
@@ -450,7 +551,12 @@ final class AppModel: ObservableObject {
 }
 
 extension AppModel: CanvasHost {
-    func canvasItemsChanged() { items = canvas.items; updateNoteBar() }
+    func canvasItemsChanged() {
+        items = canvas.items
+        updateNoteBar()
+        // Something landed after going home (an upload finishing, a restore): its picture follows.
+        if home { Saver.shared.save([:]) { [weak self] _ in self?.refreshPreviews() } }
+    }
     func canvasSelectionChanged() { selection = canvas.store?.selection ?? []; updateNoteBar() }
     func canvasGroupsChanged() { groups = canvas.store?.groups ?? [:] }
     func canvasLoaded() {
@@ -471,7 +577,7 @@ extension AppModel: CanvasHost {
         leaveChrome()
         dismissTransient()
         if sidebarOpen && sidebarPeek { sidebarOpen = false; sidebarPeek = false }
-        if renameId != nil { renameId = nil }
+        renameId = nil
         window?.makeFirstResponder(nil)
     }
     func canvasMenu(at point: CGPoint, world: CGPoint, kind: String) {
@@ -480,7 +586,7 @@ extension AppModel: CanvasHost {
     }
     func canvasEndedEditing() { window?.makeFirstResponder(nil) }
     func canvasAccepts(_ pb: NSPasteboard) -> Bool {
-        !modalOpen && !tour && pb.availableType(from: Ingest.dropTypes) != nil
+        !modalOpen && !tour && !home && pb.availableType(from: Ingest.dropTypes) != nil
     }
     func canvasDrop(_ pb: NSPasteboard, at point: CGPoint) -> Bool { drop(pb, at: point) }
 }

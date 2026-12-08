@@ -48,7 +48,7 @@ images kept for 14 days in `backups/images`, daily database backups, and `.crunc
 To bring in boards from another Crunch library folder (one with `crunch.db` and `images/`, such as
 an older copy or the repository's `data/`), use **File → Import Library Folder…**. It reads that
 folder without changing it and adds its boards next to yours; running it twice adds them twice.
-Export and Import in Settings move a whole library as one `.crunch` file.
+Export Canvas saves one canvas as a `.crunch` file; Export in Settings saves the whole library as one. Import takes either.
 
 ## Prerequisites
 
@@ -116,11 +116,11 @@ npm test
   the Mac's light or dark mode. Every command's keyboard shortcut can be changed there
   (`UI/Shortcuts.swift`); the ones below are the defaults. Escape, Tab, Return, the arrows, Space and
   the Mac's own (Quit, Copy, Undo…) stay fixed. The accent color can be changed too.
-- Menus: Crunch (Check for Updates…, Settings… ⌘,), File (New Board ⌘N, Add Images… ⌘O, Add Image
-  from URL… ⇧⌘U, Export Library… ⇧⌘E, Import Backup…, Import Library Folder…, Show Library in
+- Menus: Crunch (Check for Updates…, Settings… ⌘,), File (New Canvas… ⌘N, Add Images… ⌘O, Add Image
+  from URL… ⇧⌘U, Export Canvas… ⇧⌘E, Import…, Import Library Folder…, Show Library in
   Finder), Edit (Undo, Redo, Copy, Paste, Duplicate ⌘D, Delete, Select All), Arrange (Add Text,
   Add Sticky Note, Group ⌘G, Ungroup ⇧⌘G, Bring to Front, Send to Back, Rotate 90°, Lock ⇧⌘L, Hide ⇧⌘H), View
-  (Toggle Sidebar ⌘S, Zoom In ⌘=, Zoom Out ⌘-, Actual Size ⌘0, Zoom to Fit, Recently Deleted, Full
+  (Home ⌘↑, Canvas Settings…, Toggle Sidebar ⌘S, Zoom In ⌘=, Zoom Out ⌘-, Actual Size ⌘0, Zoom to Fit, Recently Deleted, Full
   Screen), Window, Help (Welcome Tour, Keyboard Shortcuts, Contact Crunch…).
 - Drop images, files or links from Finder or a browser onto the canvas; paste images or links.
 - Double-clicking a `.crunch` backup (or dropping it on the Dock icon) imports it.

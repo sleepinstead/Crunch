@@ -2,6 +2,9 @@
 //! folder, and check update signatures. Plain C functions (see `include/crunch_ffi.h`); every
 //! string the caller gets back must be released with `crunch_string_free`.
 
+// Only the Swift app calls these, with strings it owns: pointers are checked for null, and nothing else can be.
+#![allow(clippy::not_unsafe_ptr_arg_deref)]
+
 use base64::Engine;
 use crunch_core::archive::import_from_dir;
 use crunch_core::{open_store, serve, startup_housekeeping, LibraryLock, Store};

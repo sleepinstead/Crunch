@@ -170,8 +170,8 @@ struct ColorPickerView: View {
     private func thumb(_ fill: Color) -> some View {
         Circle().fill(fill).frame(width: 10, height: 10)
             .overlay(Circle().stroke(.white, lineWidth: 2).frame(width: 12, height: 12))
-            .shadow(color: .black.opacity(0.25), radius: 0.5)
-            .shadow(color: .black.opacity(0.3), radius: 1.5, y: 1)
+            .overlay(Circle().stroke(.black.opacity(0.14), lineWidth: 1).frame(width: 14.5, height: 14.5))
+            .elevation(.raised, dark: t.dark)
             .frame(width: 14, height: 14)
             .allowsHitTesting(false)
     }
@@ -263,11 +263,12 @@ struct FillRow: View {
                     }
                 }
                 .frame(width: 20, height: 20)
-                .clipShape(Circle())
-                .overlay(Circle().strokeBorder(Color(white: 0.5, opacity: 0.4), lineWidth: 1))
-                .overlay(Circle().stroke(open ? t.accent : .clear, lineWidth: 2).padding(-2))
+                // Inside a box: a rounded square, following the box's own corners.
+                .clipShape(RoundedRectangle(cornerRadius: 5))
+                .insetRing(Color(white: 0.5, opacity: 0.4), radius: 5)
+                .overlay(RoundedRectangle(cornerRadius: 7).stroke(open ? t.accent : .clear, lineWidth: 2).padding(-2))
             }
-            .buttonStyle(Plain(radius: 10, label: title))
+            .buttonStyle(Plain(radius: 5, label: title))
             .accessibilityLabel(title)
             .accessibilityValue(mixed ? "Mixed" : color ?? "Auto")
             .padding(.leading, 3)
@@ -374,7 +375,7 @@ struct FillPopupView: View {
                 }
                 .padding(10)
                 .frame(width: w)
-                .background(RoundedRectangle(cornerRadius: Metric.Radius.popover).fill(t.surface).popShadow(t, radius: Metric.Radius.popover))
+                .background(RoundedRectangle(cornerRadius: Metric.Radius.popover).fill(t.surface).elevation(.popup, t, radius: Metric.Radius.popover))
                 .accessibilityElement(children: .contain)
                 .accessibilityLabel(p.title)
                 .focusScope("color")

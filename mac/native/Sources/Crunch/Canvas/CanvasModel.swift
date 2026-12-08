@@ -7,9 +7,9 @@ struct BoardView: Codable, Equatable {
     var y: Double
     var zoom: Double
 
-    static let minZoom = 0.03
-    /// 999%: the dock shows at most three digits.
-    static let maxZoom = 9.99
+    /// 10% to 400%, as in Freeform.
+    static let minZoom = 0.1
+    static let maxZoom = 4.0
     static func clamp(_ z: Double) -> Double { min(maxZoom, max(minZoom, z)) }
 }
 
@@ -51,6 +51,8 @@ struct CanvasItem: Codable, Equatable {
     var fontWeight: Double?
     /// nil: the default sans. Otherwise one of `Fonts.families` (serif, mono, display, hand).
     var fontFamily: String? = nil
+    /// A text layer drawn as a sticky note (Canvas/StickyNote.swift); nil for plain text.
+    var note: NoteStyle? = nil
     var groupId: String?
     var name: String?
     var locked: Bool?
@@ -74,6 +76,7 @@ struct CanvasItem: Codable, Equatable {
     var selectable: Bool { !isLocked && !isHidden }
 
     var isText: Bool { kind == "text" }
+    var isNote: Bool { isText && note != nil }
     var degrees: Double { rotation ?? 0 }
 
     /// Axis-aligned bounds, rotation included.

@@ -119,7 +119,7 @@ npm test
 - Menus: Crunch (Check for Updates…, Settings… ⌘,), File (New Board ⌘N, Add Images… ⌘O, Add Image
   from URL… ⇧⌘U, Export Library… ⇧⌘E, Import Backup…, Import Library Folder…, Show Library in
   Finder), Edit (Undo, Redo, Copy, Paste, Duplicate ⌘D, Delete, Select All), Arrange (Add Text,
-  Group ⌘G, Ungroup ⇧⌘G, Bring to Front, Send to Back, Rotate 90°, Lock ⇧⌘L, Hide ⇧⌘H), View
+  Add Sticky Note, Group ⌘G, Ungroup ⇧⌘G, Bring to Front, Send to Back, Rotate 90°, Lock ⇧⌘L, Hide ⇧⌘H), View
   (Toggle Sidebar ⌘S, Zoom In ⌘=, Zoom Out ⌘-, Actual Size ⌘0, Zoom to Fit, Recently Deleted, Full
   Screen), Window, Help (Welcome Tour, Keyboard Shortcuts, Contact Crunch…).
 - Drop images, files or links from Finder or a browser onto the canvas; paste images or links.
@@ -153,13 +153,13 @@ which holds the 1x and 2x images). On a Mac set to always prefer tabs, Finder op
 
 ## Updates
 
-Crunch checks GitHub Releases for a newer version a few seconds after launch, and from
-Settings › Updates. Nothing else is sent: no identifiers, no telemetry. Offline, it stays quiet.
+Crunch checks GitHub Releases for a newer version a few seconds after launch, every six hours
+while it is open, and from Settings › General. Nothing else is sent: no identifiers, no telemetry. Offline, it stays quiet.
 
-- The update dialog offers **Skip This Version** (never asks about that version again; stored in
-  settings), **Cancel** (asks again next launch) and **Download Update**, which downloads with
-  progress, checks the signature and stops: **Install & Restart** then installs it and relaunches.
-  Cancelling before that drops the download.
+- Updates show in one card, in the window's bottom right corner.
+- **Update automatically** (Settings › General, on by default) downloads and checks a new version in
+  the background; the card then offers **Install & Restart** or **Later**.
+- With it off, the card offers **Download** first, with progress; **Cancel** drops the download.
 - Crunch only installs versions newer than itself.
 - Every update is signed with the Crunch updater key; the app only installs a bundle whose
   signature matches the public key in `native/Info.plist` (`CrunchUpdatePublicKey`; the same key

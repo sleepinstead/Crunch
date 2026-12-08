@@ -101,6 +101,9 @@ struct GeneralPage: View {
                 SettingsRow(label: SettingsLabel("Crunch \(model.updater.current)", checking ? "Checking…" : status ?? "Checks GitHub when Crunch opens.", "arrow.down.circle.fill", .blue)) {
                     Button("Check for Updates", action: check).disabled(checking)
                 }
+                Check(label: SettingsLabel("Update automatically", "Downloads new versions, then asks to restart.", "arrow.triangle.2.circlepath", .green),
+                      value: model.bind(\.autoUpdate, "autoUpdate"))
+                    .onChange(of: model.settings.autoUpdate) { on in if on { model.checkForUpdateQuietly() } }
             }
             Section("Interface") {
                 Check(label: SettingsLabel("Show logo", nil, "c.circle.fill", .gray), value: model.bind(\.showName, "showName"))
@@ -128,9 +131,9 @@ struct GeneralPage: View {
                 switch result {
                 case .success(let v):
                     if let info = v as? [String: Any], let version = info["version"] as? String {
-                        // The update dialog is in Crunch's own window.
+                        // The update card is in Crunch's own window.
                         model.panel = nil
-                        model.updateOffer = UpdateOffer(version: version, current: model.updater.current, notes: info["notes"] as? String ?? "")
+                        model.found(update: version, asked: true)
                         model.showMain()
                     } else { status = "You have the newest version." }
                 case .failure(let e): status = e.message
@@ -286,19 +289,89 @@ private struct AccentPicker: View {
                 .accessibilityAddTraits(on ? [.isSelected] : [])
             }
             Divider().frame(height: 16).padding(.horizontal, 2)
-            ColorPicker("Custom accent color", selection: Binding(
-                get: { Color.hex(now.isEmpty ? "#2383E2" : now) },
-                set: { c in if let hex = c.hexString, hex != model.settings.accent { model.changeLive("accent", hex) { $0.accent = hex } } }
-            ), supportsOpacity: false)
-            .labelsHidden()
-            .help("Choose any color")
+            CircleWell(label: "Custom accent color", hex: now.isEmpty ? "#2383E2" : now) { hex in
+                if hex != model.settings.accent { model.changeLive("accent", hex) { $0.accent = hex } }
+            }
         }
     }
 }
 
-private extension Color {
+/// A round colour well: the colour inside a spectrum ring. Opens the system's colour panel.
+private struct CircleWell: View {
+    let label: String
+    let hex: String
+    let onChange: (String) -> Void
+
+    var body: some View {
+        Well(label: label, hex: hex, onChange: onChange)
+            .frame(width: 22, height: 22)
+            .help("Choose any color")
+    }
+
+    private struct Well: NSViewRepresentable {
+        let label: String
+        let hex: String
+        let onChange: (String) -> Void
+
+        func makeNSView(context: Context) -> RoundWell {
+            let w = RoundWell(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
+            w.isBordered = false
+            w.target = context.coordinator
+            w.action = #selector(Coordinator.changed(_:))
+            w.setAccessibilityLabel(label)
+            return w
+        }
+        func updateNSView(_ w: RoundWell, context: Context) {
+            context.coordinator.onChange = onChange
+            if let c = NSColor(cgColor: Colors.cg(hex)), w.color.hexString != c.hexString { w.color = c }
+        }
+        func makeCoordinator() -> Coordinator { Coordinator() }
+
+        final class Coordinator: NSObject {
+            var onChange: (String) -> Void = { _ in }
+            @objc func changed(_ w: NSColorWell) { if let hex = w.color.hexString { onChange(hex) } }
+        }
+    }
+}
+
+private final class RoundWell: NSColorWell {
+    override var intrinsicContentSize: NSSize { NSSize(width: 22, height: 22) }
+    override var wantsUpdateLayer: Bool { false }
+    override var color: NSColor { didSet { needsDisplay = true } }
+    override var focusRingMaskBounds: NSRect { bounds }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+    override func mouseDown(with event: NSEvent) { open() }
+    override func accessibilityPerformPress() -> Bool { open(); return true }
+    override func keyDown(with event: NSEvent) { if event.keyCode == 49 { open() } else { super.keyDown(with: event) } }
+    private func open() {
+        activate(true)
+        NSColorPanel.shared.showsAlpha = false
+        NSColorPanel.shared.orderFront(nil)
+    }
+    override func drawFocusRingMask() { NSBezierPath(ovalIn: bounds).fill() }
+    override func draw(_ dirtyRect: NSRect) {
+        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
+        let r = bounds.insetBy(dx: 1, dy: 1)
+        ctx.setLineWidth(2)
+        let c = CGPoint(x: r.midX, y: r.midY), steps = 60
+        for i in 0..<steps {
+            let from = CGFloat(i) / CGFloat(steps) * 2 * .pi
+            ctx.setStrokeColor(NSColor(hue: CGFloat(i) / CGFloat(steps), saturation: 0.75, brightness: 0.95, alpha: 1).cgColor)
+            ctx.addArc(center: c, radius: r.width / 2 - 1, startAngle: from, endAngle: from + 2 * .pi / CGFloat(steps) + 0.02, clockwise: false)
+            ctx.strokePath()
+        }
+        let inner = r.insetBy(dx: 3.5, dy: 3.5)
+        ctx.setFillColor(color.cgColor)
+        ctx.fillEllipse(in: inner)
+        ctx.setStrokeColor(NSColor.gray.withAlphaComponent(0.4).cgColor)
+        ctx.setLineWidth(0.5)
+        ctx.strokeEllipse(in: inner.insetBy(dx: 0.25, dy: 0.25))
+    }
+}
+
+private extension NSColor {
     var hexString: String? {
-        guard let c = NSColor(self).usingColorSpace(.sRGB) else { return nil }
+        guard let c = usingColorSpace(.sRGB) else { return nil }
         func v(_ x: CGFloat) -> Int { Int((min(1, max(0, x)) * 255).rounded()) }
         return String(format: "#%02X%02X%02X", v(c.redComponent), v(c.greenComponent), v(c.blueComponent))
     }
@@ -342,11 +415,9 @@ struct CanvasPage: View {
                             .accessibilityAddTraits(on ? [.isSelected] : [])
                         }
                         Divider().frame(height: 16).padding(.horizontal, 2)
-                        ColorPicker("Background", selection: Binding(
-                            get: { Color.hex(model.settings.newColor) },
-                            set: { c in if let hex = c.hexString, hex != model.settings.newColor { model.changeLive("newColor", hex) { $0.newColor = hex } } }
-                        ), supportsOpacity: false)
-                        .labelsHidden()
+                        CircleWell(label: "Background", hex: model.settings.newColor) { hex in
+                            if hex != model.settings.newColor { model.changeLive("newColor", hex) { $0.newColor = hex } }
+                        }
                     }
                 }
             }

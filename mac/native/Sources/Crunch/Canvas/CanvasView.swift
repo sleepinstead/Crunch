@@ -38,8 +38,6 @@ final class CanvasView: NSView {
     private(set) var settings = CanvasSettings()
     private(set) var store: CanvasStore?
     private(set) var view = BoardView(x: 0, y: 0, zoom: 1)
-    /// The pattern follows pans only.
-    private var bgOffset = CGPoint.zero
 
     private let backgroundLayer = CALayer()
     private let pattern = PatternLayer()
@@ -148,8 +146,13 @@ final class CanvasView: NSView {
             for ls in placeholders.values { ls.forEach { $0.removeFromSuperlayer() } }
             placeholders = [:]
             view = new.view
-            bgOffset = CGPoint(x: view.x, y: view.y)
-            pattern.place(offset: bgOffset)
+            // A board saved outside the zoom range opens at its limit, on the same spot.
+            let z = BoardView.clamp(view.zoom)
+            if z != view.zoom {
+                let w = Double(bounds.width) / 2, h = Double(bounds.height) / 2, k = z / view.zoom
+                view = BoardView(x: w - (w - view.x) * k, y: h - (h - view.y) * k, zoom: z)
+            }
+            host?.canvasView(view, settled: false)
             open(board: new.id)
         } else if looks || settingsChanged {
             for l in live.values { l.appearance(radius: settings.imageRadius, shadow: settings.imageShadow, dark: dark) }
@@ -283,7 +286,7 @@ final class CanvasView: NSView {
         var t = CATransform3DMakeTranslation(view.x, view.y, 0)
         t = CATransform3DScale(t, view.zoom, view.zoom, 1)
         world.sublayerTransform = t
-        pattern.place(offset: bgOffset)
+        pattern.place(view)
         cull(settled: settled)
         drawOverlay()
         positionEditor()
@@ -304,13 +307,15 @@ final class CanvasView: NSView {
             if let l = live[it.id] {
                 layer = l
             } else {
-                layer = it.isText ? TextItemLayer(item: it) : ImageItemLayer(item: it)
+                layer = it.isNote ? NoteItemLayer(item: it) : it.isText ? TextItemLayer(item: it) : ImageItemLayer(item: it)
                 layer.contentsScale = CGFloat(screenScale)
                 layer.appearance(radius: settings.imageRadius, shadow: settings.imageShadow, dark: dark)
                 world.addSublayer(layer)
                 live[it.id] = layer
             }
-            layer.isHidden = editor?.itemId == it.id
+            // The editor stands in for text being edited; a note keeps its paper.
+            let editing = editor?.itemId == it.id
+            if let n = layer as? NoteItemLayer { n.editing = editing } else { layer.isHidden = editing }
             layer.refresh(zoom: z, screenScale: screenScale, settled: settled)
         }
         for (id, l) in live where !keep.contains(id) {
@@ -340,10 +345,6 @@ final class CanvasView: NSView {
     // MARK: View
 
     func setView(_ v: BoardView, settled: Bool) {
-        if v.zoom == view.zoom {
-            bgOffset.x += v.x - view.x
-            bgOffset.y += v.y - view.y
-        }
         view = v
         render(settled: settled)
         host?.canvasView(v, settled: false)

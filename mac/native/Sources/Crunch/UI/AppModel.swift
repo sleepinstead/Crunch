@@ -25,10 +25,13 @@ struct TrashConfirm: Equatable {
     var count: Int
 }
 
-struct UpdateOffer: Equatable {
-    let version: String
-    let current: String
-    let notes: String
+/// How far an update has got.
+enum UpdateStage: Equatable {
+    case available
+    /// Percent, once the size is known.
+    case downloading(Int?)
+    case ready, installing
+    case failed(String)
 }
 
 /// Where new images go: the pointer, a screen point (a drop), a world point (a menu), or the
@@ -51,12 +54,15 @@ final class AppModel: ObservableObject {
     @Published var showKeys = false { didSet { if showKeys { modalOpened() } } }
     @Published var urlDialog: Placement? { didSet { if urlDialog != nil { modalOpened() } } }
     @Published var tour = false { didSet { if tour { modalOpened() } } }
-    @Published var updateOffer: UpdateOffer? { didSet { if updateOffer != nil { modalOpened() } } }
+    /// The newer version that was found, how far it has got, and whether its card is showing.
+    @Published var updateVersion: String?
+    @Published var updateStage = UpdateStage.available
+    @Published var updateShown = false
+    private var updatePoll: Timer?
+    private var updateTimer: Timer?
     @Published var menu: ContextMenuState?
     @Published var popover: String?  // background | zoom
     @Published var trashConfirm: TrashConfirm? { didSet { if trashConfirm != nil { modalOpened() } } }
-    /// The update dialog is downloading or installing (it can't be cancelled then).
-    var updateBusy = false
     /// The pointer is on the toasts.
     var toastsHeld = false
     /// The open drawer's frame and the dock buttons that open them (root coordinates).
@@ -89,6 +95,9 @@ final class AppModel: ObservableObject {
     @Published var selection: Set<String> = []
     @Published var groups: [String: String] = [:]
     @Published var zoom = 1.0
+    /// The selected sticky notes on screen, and their bar's open panel (UI/NoteBar.swift).
+    @Published var noteBar: CGRect?
+    @Published var noteMenu: String?  // color | text
     @Published var textTool = false
     @Published var interacting = false
     @Published var pending = 0
@@ -142,8 +151,12 @@ final class AppModel: ObservableObject {
         if !UserDefaults.standard.bool(forKey: "crunch.onboarded") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in self?.tour = true }
         }
-        // Updates: look once, a few seconds after launch. Offline or any failure stays silent.
+        // Updates: look a few seconds after launch and, when they are automatic, every six hours
+        // after that. Offline or any failure stays silent.
         DispatchQueue.main.asyncAfter(deadline: .now() + 4) { [weak self] in self?.checkForUpdateQuietly() }
+        updateTimer = Timer.scheduledTimer(withTimeInterval: 6 * 3600, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { if self?.settings.autoUpdate == true { self?.checkForUpdateQuietly() } }
+        }
     }
 
     func loadProjects() async {
@@ -325,18 +338,106 @@ final class AppModel: ObservableObject {
     }
 
     func dismissTransient() {
+        noteMenu = nil
         menu = nil
         popover = nil
     }
 
     // MARK: Updates
 
-    private func checkForUpdateQuietly() {
+    func checkForUpdateQuietly() {
         updater.handle("update_check", args: [:]) { [weak self] result in
             DispatchQueue.main.async {
                 guard let self, case .success(let v) = result, let info = v as? [String: Any], let version = info["version"] as? String else { return }
                 if version == self.settings.skippedVersion || self.dismissedThisSession.contains(version) { return }
-                self.updateOffer = UpdateOffer(version: version, current: info["current"] as? String ?? self.updater.current, notes: info["notes"] as? String ?? "")
+                self.found(update: version, asked: false)
+            }
+        }
+    }
+
+    /// A newer version is out. Automatic updates download it at once, showing the card when it is
+    /// ready; otherwise, or when the person asked (`asked`), the card shows now.
+    func found(update version: String, asked: Bool) {
+        let same = updateVersion == version
+        switch updateStage {
+        case .installing: return
+        case .downloading where same, .ready where same:
+            if asked { showUpdate(true) }
+            return
+        default: break
+        }
+        updateVersion = version
+        updateStage = .available
+        if asked || !settings.autoUpdate { showUpdate(true) }
+        if settings.autoUpdate { downloadUpdate() }
+    }
+
+    private func showUpdate(_ on: Bool) {
+        let was = updateShown
+        withAnimation(Ease.standard(on ? 0.2 : 0.14, motion: motion)) { updateShown = on }
+        if on, !was, let version = updateVersion { announceUpdate("Crunch \(version) \(updateStage == .ready ? "is ready to install" : "is available").") }
+    }
+
+    private func announceUpdate(_ text: String) {
+        guard let w = window else { return }
+        NSAccessibility.post(element: w, notification: .announcementRequested, userInfo: [
+            .announcement: text, .priority: NSAccessibilityPriorityLevel.medium.rawValue,
+        ])
+    }
+
+    func downloadUpdate() {
+        guard let version = updateVersion else { return }
+        updateStage = .downloading(nil)
+        updatePoll?.invalidate()
+        updatePoll = Timer.scheduledTimer(withTimeInterval: 0.2, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.pollUpdate() }
+        }
+        updater.handle("update_download", args: ["version": version]) { [weak self] result in
+            DispatchQueue.main.async {
+                guard let self, self.updateVersion == version, case .downloading = self.updateStage else { return }
+                self.updatePoll?.invalidate()
+                switch result {
+                case .success:
+                    self.updateStage = .ready
+                    self.showUpdate(true)
+                case .failure(let e):
+                    // In the background a failure stays silent: the next check tries again.
+                    if self.updateShown { self.updateStage = .failed(e.message) } else { self.updateVersion = nil; self.updateStage = .available }
+                }
+            }
+        }
+    }
+
+    private func pollUpdate() {
+        guard case .downloading(let old) = updateStage else { updatePoll?.invalidate(); return }
+        updater.handle("update_progress", args: [:]) { [weak self] r in
+            guard let self, case .success(let v) = r, let p = v as? [String: Any] else { return }
+            let total = (p["total"] as? NSNumber)?.doubleValue ?? 0, done = (p["downloaded"] as? NSNumber)?.doubleValue ?? 0
+            let pct = total > 0 ? min(100, Int((done / total * 100).rounded())) : nil
+            if pct != old { self.updateStage = .downloading(pct) }
+        }
+    }
+
+    /// Later, or Cancel while it downloads. Not asked about again until the next launch; a
+    /// downloaded update stays ready for Check for Updates.
+    func dismissUpdate() {
+        if updateStage == .installing { return }
+        if let updateVersion { dismissedThisSession.insert(updateVersion) }
+        showUpdate(false)
+        if updateStage == .ready { return }
+        updatePoll?.invalidate()
+        updater.cancel()
+        updateVersion = nil
+        updateStage = .available
+    }
+
+    /// Install the downloaded update and restart into it.
+    func installUpdate() {
+        guard updateStage == .ready else { return }
+        updateStage = .installing
+        updater.handle("update_apply", args: [:]) { [weak self] result in
+            DispatchQueue.main.async {
+                if case .failure(let e) = result { self?.updateStage = .failed(e.message) }
             }
         }
     }
@@ -349,8 +450,8 @@ final class AppModel: ObservableObject {
 }
 
 extension AppModel: CanvasHost {
-    func canvasItemsChanged() { items = canvas.items }
-    func canvasSelectionChanged() { selection = canvas.store?.selection ?? [] }
+    func canvasItemsChanged() { items = canvas.items; updateNoteBar() }
+    func canvasSelectionChanged() { selection = canvas.store?.selection ?? []; updateNoteBar() }
     func canvasGroupsChanged() { groups = canvas.store?.groups ?? [:] }
     func canvasLoaded() {
         items = canvas.items
@@ -359,9 +460,10 @@ extension AppModel: CanvasHost {
     }
     func canvasView(_ view: BoardView, settled: Bool) {
         if zoom != view.zoom { zoom = view.zoom }
+        updateNoteBar()
         if settled, let i = projects.firstIndex(where: { $0.id == activeId }) { projects[i].view = view }
     }
-    func canvasInteracting(_ on: Bool) { interacting = on }
+    func canvasInteracting(_ on: Bool) { interacting = on; updateNoteBar() }
     func canvasTextTool(_ on: Bool) { textTool = on }
     func canvasPending(_ count: Int) { pending = count }
     func canvasToast(_ text: String, error: Bool) { toast(text, error: error) }

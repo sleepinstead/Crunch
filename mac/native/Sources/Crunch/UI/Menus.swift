@@ -22,6 +22,7 @@ enum Menus {
             MenuEntry(label: "Upload images…", icon: "Upload") { model.chooseUpload(at: at) },
             MenuEntry(label: "Add from URL…", icon: "Link2") { model.urlDialog = at },
             MenuEntry(label: "Add text", icon: "Type", shortcut: model.key("addText")) { model.cmd("createText", ["wx": m.world.x, "wy": m.world.y]) },
+            MenuEntry(label: "Add sticky note", icon: "StickyNote", shortcut: model.key("addNote")) { model.cmd("addNote", ["wx": m.world.x, "wy": m.world.y]) },
             .sep,
             MenuEntry(label: "Select all", icon: "MousePointer2", shortcut: "⌘A", disabled: model.items.isEmpty) { model.cmd("selectAll") },
             MenuEntry(label: "Zoom to fit", icon: "Maximize", shortcut: model.key("zoomToFit")) { model.cmd("zoomToFit") },

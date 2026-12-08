@@ -98,6 +98,7 @@ enum AppMenu {
         ])
         submenu("Arrange", [
             command("addText", "Add Text", #selector(A.addText(_:))),
+            command("addNote", "Add Sticky Note", #selector(A.addNote(_:))),
             sep(),
             command("group", "Group", #selector(A.groupLayers(_:))),
             command("ungroup", "Ungroup", #selector(A.ungroupLayers(_:))),

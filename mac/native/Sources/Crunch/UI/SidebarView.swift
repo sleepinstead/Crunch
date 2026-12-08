@@ -6,6 +6,7 @@ import SwiftUI
 
 func layerName(_ it: CanvasItem) -> String {
     if let n = it.name, !n.isEmpty { return n }
+    if it.isNote, it.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false { return "Sticky note" }
     if it.isText { return String((it.text?.isEmpty == false ? it.text! : "Text").components(separatedBy: "\n")[0].prefix(48)) }
     if let s = it.sourceUrl, s.hasPrefix("http"), let host = URL(string: s)?.host { return host.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression) }
     return "Image"
@@ -28,8 +29,9 @@ struct SidebarView: View {
         panel
             .frame(width: min(280, size.width - 24), height: max(0, size.height - 24))
             .offset(x: model.sidebarOpen ? 12 : -min(280, size.width - 24) - 24, y: Self.top)
-            .animation(model.sidebarOpen ? Ease.standard(0.18, motion: motion).map { _ in .timingCurve(0.2, 0.9, 0.3, 1, duration: 0.18 * motion) } ?? nil
-                                         : (motion == 0 ? nil : .timingCurve(0.4, 0, 1, 1, duration: 0.12 * motion)), value: model.sidebarOpen)
+            // A spring, as in Dia: quick off the edge, easing into place without a bounce, and it can
+            // turn round mid-way at the speed it has.
+            .animation(motion == 0 ? nil : model.sidebarOpen ? .spring(response: 0.4 * motion, dampingFraction: 0.88) : .spring(response: 0.36 * motion, dampingFraction: 1), value: model.sidebarOpen)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
@@ -45,11 +47,16 @@ struct SidebarView: View {
                 Spacer()
                 // The shortcut, quietly, beside the button it triggers.
                 if let k = model.key("toggleSidebar") { Kbd(text: k, plain: true).accessibilityHidden(true) }
-                IconButton(icon: "PanelLeftClose", size: Metric.small, iconSize: 16, tip: "Hide sidebar", tipKey: model.key("toggleSidebar")) {
+                Button {
                     model.cancelPeek()
                     model.sidebarPeek = false
                     model.sidebarOpen = false
+                } label: {
+                    SidebarGlyph().frame(width: 17, height: 13.4).frame(width: Metric.small, height: Metric.small)
                 }
+                .buttonStyle(ChipStyle(label: "Hide sidebar", tipKey: model.key("toggleSidebar")))
+                .tooltip("Hide sidebar", key: model.key("toggleSidebar"))
+                .accessibilityLabel("Hide sidebar")
             }
             .padding(.horizontal, 8)
         }
@@ -90,7 +97,7 @@ struct SidebarView: View {
         // Clip the content to the corners first, then draw the surface, hairline and shadow
         // outside it (clipping after the shadow cut it off: the panel vanished on light boards).
         .clipShape(RoundedRectangle(cornerRadius: Metric.Radius.panel))
-        .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).popShadow(t, radius: Metric.Radius.panel))
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).dockShadow(t, radius: Metric.Radius.panel))
         .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
         .chrome(model.sidebarOpen)
         // A closed sidebar's controls are off screen: out of the keyboard's way too.
@@ -356,7 +363,7 @@ private struct LayerThumb: View {
             switch row.kind {
             case .group: Icon("Frame", size: 13).foregroundStyle(t.text2)
             case .item(let it, _):
-                if it.isText { Icon("Type", size: 13).foregroundStyle(t.text2) } else {
+                if let n = it.note { Color.hex(n.hex).overlay(Icon("StickyNote", size: 13).foregroundStyle(Color.black.opacity(0.65))) } else if it.isText { Icon("Type", size: 13).foregroundStyle(t.text2) } else {
                     Icon("Image", size: 13).foregroundStyle(t.text2)
                     if let image { Image(decorative: image, scale: 2).resizable().scaledToFill() }
                 }
@@ -450,7 +457,7 @@ struct DesignTab: View {
                         model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["fontFamily": f as Any? ?? NSNull()]) })])
                     }
                     FillRow(id: "text-color", color: same(colors).flatMap { $0.isEmpty ? nil : $0 }, mixed: Set(colors).count > 1,
-                            autoColor: model.canvasTone.dark ? "#EDEDEC" : "#191919", host: host,
+                            autoColor: model.canvasTone.dark && !texts.allSatisfy(\.isNote) ? "#EDEDEC" : "#191919", host: host,
                             onCommit: { c in model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["color": c as Any? ?? NSNull()]) })]) },
                             onPreview: { c in
                                 model.cmd("preview", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["color": c]) })])
@@ -501,13 +508,15 @@ struct DesignTab: View {
             var c = it
             c.x = b.minX + (it.x - b.minX) * k; c.y = b.minY + (it.y - b.minY) * k
             c.w = it.w * k; c.h = it.h * k
-            if it.isText { c.fontSize = (it.fontSize ?? 24) * k }
+            if it.isText && !it.isNote { c.fontSize = (it.fontSize ?? 24) * k }
             return c
         }
     }
     private func resizeOne(w: Double? = nil, h: Double? = nil) -> (CanvasItem) -> CanvasItem {
         { it in
             var c = it
+            // A note's sides are its own.
+            if it.isNote { c.w = max(NoteStyle.minSide, w ?? it.w); c.h = max(NoteStyle.minSide, h ?? it.h); return c }
             let nw = w ?? (h! * it.w / it.h), nh = h ?? (w! * it.h / it.w)
             c.w = max(1, nw); c.h = max(1, nh)
             if it.isText { c.fontSize = (it.fontSize ?? 24) * (nw / it.w) }

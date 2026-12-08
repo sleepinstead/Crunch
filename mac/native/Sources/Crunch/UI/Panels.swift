@@ -295,13 +295,13 @@ private struct TrashCard: View {
                 Group {
                 if item.kind == "text" {
                     VStack(alignment: .leading, spacing: 6) {
-                        Text("Text").font(.jakarta(TypeSize.micro, 600)).foregroundStyle(t.text2)
+                        Text(item.note == nil ? "Text" : "Note").font(.jakarta(TypeSize.micro, 600)).foregroundStyle(item.note == nil ? t.text2 : .black.opacity(0.65))
                             .padding(.horizontal, 6).padding(.vertical, 1)
-                            .background(RoundedRectangle(cornerRadius: Metric.Radius.xs).fill(t.surfaceSunk))
-                        Text(item.text ?? "").font(.jakarta(TypeSize.emphasis, 600)).lineSpacing(14 * 0.35 - 3).foregroundStyle(t.text).lineLimit(4)
+                            .background(RoundedRectangle(cornerRadius: Metric.Radius.xs).fill(item.note == nil ? t.surfaceSunk : .black.opacity(0.08)))
+                        Text(item.text ?? "").font(.jakarta(TypeSize.emphasis, 600)).lineSpacing(14 * 0.35 - 3).foregroundStyle(item.note == nil ? t.text : .hex(0x191919)).lineLimit(4)
                     }
                     .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
-                    .background(RoundedRectangle(cornerRadius: Metric.Radius.icon).fill(t.surface)).padding(1)
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.icon).fill(item.note.map { .hex($0.hex) } ?? t.surface)).padding(1)
                 } else if let image {
                     Image(decorative: image, scale: 2).resizable().scaledToFit()
                 } else if missing {
@@ -391,210 +391,74 @@ private struct TrashCard: View {
     }
 }
 
-// MARK: Update dialog
+// MARK: Updates
 
-/// An update, in two steps as macOS does them: Download (with progress), then it stops at
-/// Install & Restart. Cancel, Escape or closing drops the download at any point before installing.
-/// "Notes", in the version line's grey; darker on hover.
-private struct NotesLink: View {
-    let open: Bool
-    let action: () -> Void
-    @Environment(\.tone) private var t
-    @State private var hover = false
-    var body: some View {
-        Button(action: action) {
-            HStack(spacing: 3) {
-                Text("Notes")
-                Icon("ChevronDown", size: 11).rotationEffect(.degrees(open ? 180 : 0))
-            }
-            .font(.jakarta(TypeSize.caption, 500))
-            .foregroundStyle(hover ? t.text2 : t.text3)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(Plain(radius: Metric.Radius.sm, label: open ? "Hide release notes" : "Release notes"))
-        .onHover { hover = $0 }
-        .accessibilityValue(open ? "Open" : "Closed")
-    }
-}
-
-struct UpdateDialog: View {
-    let offer: UpdateOffer
+/// The one place updates show, bottom right: available, downloading, then Install & Restart.
+struct UpdateCard: View {
+    static let width: CGFloat = 244
+    let version: String
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
-    @State private var progress: [String: Any]?
-    @State private var poll: Timer?
-    @State private var sweep = false
-    @State private var notesOpen = false
 
-    private var stage: String { progress?["stage"] as? String ?? "" }
-    private var downloading: Bool { stage == "downloading" }
-    private var ready: Bool { stage == "ready" }
-    /// Installing or restarting: nothing can stop it now.
-    private var installing: Bool { stage == "installing" || stage == "restarting" }
-    private var pct: Int? {
-        guard let p = progress else { return nil }
-        let total = (p["total"] as? NSNumber)?.doubleValue ?? 0
-        let done = (p["downloaded"] as? NSNumber)?.doubleValue ?? 0
-        return total > 0 ? min(100, Int((done / total * 100).rounded())) : nil
+    private var title: String {
+        switch model.updateStage {
+        case .available: return "Crunch \(version) is available"
+        case .downloading: return "Downloading Crunch \(version)"
+        case .ready: return "Crunch \(version) is ready"
+        case .installing: return "Installing Crunch \(version)"
+        case .failed: return "Couldn’t update Crunch"
+        }
     }
-    private var lines: [String] {
-        offer.notes.components(separatedBy: "\n")
-            .map { $0.replacingOccurrences(of: "^#+\\s*", with: "", options: .regularExpression).replacingOccurrences(of: "^\\s*[-*]\\s+", with: "", options: .regularExpression).trimmingCharacters(in: .whitespaces) }
-            .filter { !$0.isEmpty }
+    private var detail: String {
+        switch model.updateStage {
+        case .available: return "You have version \(model.updater.current)."
+        case .downloading(let pct): return pct.map { "\($0)%" } ?? "Starting…"
+        case .ready: return "Restart to finish updating."
+        case .installing: return "Crunch will restart."
+        case .failed(let why): return why
+        }
     }
-    private var primaryLabel: String {
-        if stage == "failed" { return "Try Again" }
-        if ready || installing { return "Install & Restart" }
-        return "Download Update"
+    private var primary: (label: String, run: () -> Void)? {
+        switch model.updateStage {
+        case .available: return ("Download", model.downloadUpdate)
+        case .downloading: return nil
+        case .ready, .installing: return ("Install & Restart", model.installUpdate)
+        case .failed: return ("Try Again", model.downloadUpdate)
+        }
     }
 
     var body: some View {
-        DialogBox {
-            VStack(alignment: .leading, spacing: 0) {
-                DialogTitle(text: "Crunch \(offer.version) is available")
-                // The version line, with a quiet link to the notes at its end.
-                HStack(alignment: .firstTextBaseline, spacing: 8) {
-                    Text("You have version \(offer.current).")
-                        .font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(alignment: .leading, spacing: 0) {
+            Text(title).font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(t.text).lineLimit(1)
+            Text(detail).font(.jakarta(TypeSize.body, 400, tabular: true)).foregroundStyle(t.text2)
+                .fixedSize(horizontal: false, vertical: true).padding(.top, 2)
+            HStack(spacing: 8) {
+                if case .downloading(let pct) = model.updateStage {
+                    GeometryReader { g in
+                        Capsule().fill(t.accent).frame(width: g.size.width * CGFloat(pct ?? 0) / 100)
+                            .animation(.easeOut(duration: 0.2), value: pct)
+                    }
+                    .frame(height: 6)
+                    .background(Capsule().fill(t.surfaceSunk))
+                    .padding(.trailing, 6)
+                    .accessibilityHidden(true)
+                } else {
                     Spacer(minLength: 0)
-                    if !lines.isEmpty { NotesLink(open: notesOpen) { withAnimation(Ease.standard(0.2, motion: model.motion)) { notesOpen.toggle() } } }
                 }
-                .padding(.top, 4)
-                // The notes open in place, in a box of fixed height that scrolls.
-                if !lines.isEmpty {
-                    if notesOpen {
-                        ScrollView {
-                            VStack(alignment: .leading, spacing: 4) {
-                                ForEach(Array(lines.enumerated()), id: \.offset) { _, l in
-                                    HStack(alignment: .firstTextBaseline, spacing: 8) { Text("•"); Text(l).fixedSize(horizontal: false, vertical: true) }
-                                        .font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text)
-                                }
-                            }
-                            .padding(.horizontal, 12).padding(.vertical, 10)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                        }
-                        .frame(height: 140)
-                        .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.surfaceSunk))
-                        .padding(.top, 8)
-                        .transition(.opacity)
-                    }
-                }
-                // Always shown (empty until Download), so the dialog never changes size.
-                Group {
-                    VStack(alignment: .leading, spacing: 6) {
-                        GeometryReader { g in
-                            ZStack(alignment: .leading) {
-                                Capsule().fill(t.surfaceSunk).overlay(Capsule().strokeBorder(t.border, lineWidth: 1))
-                                if ready {
-                                    Capsule().fill(t.accent)
-                                } else if !downloading && !installing {
-                                    EmptyView()
-                                } else if let pct, downloading {
-                                    Capsule().fill(t.accent).frame(width: g.size.width * CGFloat(pct) / 100).animation(.easeOut(duration: 0.2), value: pct)
-                                } else {
-                                    Capsule().fill(t.accent).frame(width: g.size.width * 0.35)
-                                        .offset(x: sweep ? g.size.width * 0.35 * 2.1 : -g.size.width * 0.35 * 0.2)
-                                        .animation(model.motion == 0 ? nil : .easeInOut(duration: 1.1).repeatForever(autoreverses: true), value: sweep)
-                                        .onAppear { sweep = true }
-                                }
-                            }
-                            .clipShape(Capsule())
-                        }
-                        .frame(height: 6)
-                        Text(status).font(.jakarta(TypeSize.caption, 500, tabular: true)).foregroundStyle(stage == "failed" ? t.danger : t.text2).lineLimit(1)
-                            .help(status)
-                    }
-                    .padding(.top, 14)
-                    .accessibilityElement(children: .combine)
-                }
-                HStack(spacing: 8) {
-                    Button("Skip This Version") {
-                        model.change(["skippedVersion": offer.version]) { $0.skippedVersion = offer.version }
-                        model.updateOffer = nil
-                    }
-                    .buttonStyle(BtnStyle(kind: .ghost)).disabled(installing)
-                    Spacer()
-                    Button("Cancel") {
-                        model.dismissedThisSession.insert(offer.version)
-                        model.updateOffer = nil
-                    }
-                    .buttonStyle(BtnStyle(kind: .secondary)).disabled(installing)
-                    Button(primaryLabel, action: primary)
-                        .buttonStyle(KeyButtonStyle(look: .auto, padX: 14)).disabled(downloading || installing)
-                }
-                .padding(.top, 20)
-            }
-        }
-        // Return runs the primary button (Download, then Install & Restart); Tab reaches the others.
-        .focusScope("update", defaultAction: { if !downloading && !installing { primary() } })
-        .onDisappear {
-            poll?.invalidate()
-            model.updateBusy = false
-            // Closed before installing: stop the download, drop what was downloaded.
-            if !installing { model.updater.cancel() }
-        }
-    }
-
-    private var status: String {
-        switch stage {
-        case "downloading": return pct.map { "Downloading… \($0)%" } ?? "Downloading…"
-        case "ready": return "Downloaded. Crunch restarts to finish installing."
-        case "installing": return "Installing…"
-        case "restarting": return "Restarting Crunch…"
-        case "failed": return (progress?["error"] as? String) ?? "The update couldn’t be installed."
-        default: return "Not downloaded yet."
-        }
-    }
-
-    private func primary() {
-        if ready { install() } else { download() }
-    }
-
-    private func download() {
-        progress = ["stage": "downloading", "downloaded": 0]
-        watch()
-        model.updater.handle("update_download", args: ["version": offer.version]) { r in
-            DispatchQueue.main.async {
-                if case .failure(let e) = r, stage != "idle" {
-                    poll?.invalidate()
-                    progress = ["stage": "failed", "error": e.message]
+                Button({ if case .downloading = model.updateStage { return "Cancel" } else { return "Later" } }(), action: model.dismissUpdate)
+                    .buttonStyle(BtnStyle(kind: .secondary, small: true))
+                if let primary {
+                    Button(primary.label, action: primary.run).buttonStyle(BtnStyle(kind: .primary, small: true))
                 }
             }
+            .disabled(model.updateStage == .installing)
+            .padding(.top, 12)
         }
-    }
-
-    private func install() {
-        model.updateBusy = true
-        progress = ["stage": "installing"]
-        watch()
-        model.updater.handle("update_apply", args: [:]) { r in
-            DispatchQueue.main.async {
-                if case .failure(let e) = r {
-                    poll?.invalidate()
-                    model.updateBusy = false
-                    progress = ["stage": "failed", "error": e.message]
-                }
-            }
-        }
-    }
-
-    /// Follows the updater's progress until it stops (ready, failed) or restarts.
-    private func watch() {
-        poll?.invalidate()
-        poll = Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { timer in
-            model.updater.handle("update_progress", args: [:]) { r in
-                DispatchQueue.main.async {
-                    guard case .success(let v) = r, let p = v as? [String: Any] else { return }
-                    progress = p
-                    let s = p["stage"] as? String ?? ""
-                    if s == "ready" || s == "failed" || s == "idle" {
-                        timer.invalidate()
-                        if s != "ready" { model.updateBusy = false }
-                    }
-                }
-            }
-        }
+        .padding(14)
+        .frame(width: Self.width)
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).dockShadow(t, radius: Metric.Radius.panel))
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Update")
     }
 }
 

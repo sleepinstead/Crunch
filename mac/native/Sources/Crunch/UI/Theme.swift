@@ -91,11 +91,11 @@ extension View {
             ? [CSSShadow(y: 18, blur: 40, color: .black.opacity(0.6))]
             : [CSSShadow(y: 4, blur: 10, color: .hex(0x0F0F0F, 0.06)), CSSShadow(y: 18, blur: 40, color: .hex(0x0F0F0F, 0.12))]))
     }
-    /// --shadow-dock.
+    /// The sidebar, the dock and the note bar: a light lift, so the board stays in front.
     func dockShadow(_ t: Tone, radius: CGFloat) -> some View {
-        modifier(Shadows(radius: radius, ring: t.dark ? .white.opacity(0.07) : .hex(0x0F0F0F, 0.05), layers: t.dark
-            ? [CSSShadow(y: 12, blur: 32, color: .black.opacity(0.55))]
-            : [CSSShadow(y: 2, blur: 4, color: .hex(0x0F0F0F, 0.03)), CSSShadow(y: 12, blur: 32, color: .hex(0x0F0F0F, 0.12))]))
+        modifier(Shadows(radius: radius, ring: t.dark ? .white.opacity(0.07) : .hex(0x0F0F0F, 0.06), layers: t.dark
+            ? [CSSShadow(y: 4, blur: 14, color: .black.opacity(0.28))]
+            : [CSSShadow(y: 1, blur: 2, color: .hex(0x0F0F0F, 0.03)), CSSShadow(y: 4, blur: 14, color: .hex(0x0F0F0F, 0.06))]))
     }
     /// --shadow-raised (selected segments, secondary buttons).
     func raisedShadow(_ t: Tone, radius: CGFloat) -> some View {

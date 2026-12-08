@@ -340,6 +340,11 @@ extension CanvasView {
             let sx = (dx * c + dy * s) * g.dirX
             let sy = (-dx * s + dy * c) * g.dirY
             let r = g.ratio
+            if before.isNote {
+                resizeNote(g, before, sx: sx, sy: sy, keepShape: mods.contains(.shift), snapOK: snapOK)
+                drawOverlay()
+                return
+            }
             let minW = 16 / view.zoom
             var w: Double
             if g.dirY == 0 { w = max(minW, sx) } else if g.dirX == 0 { w = max(minW, sy) * r } else { w = max(minW, (sx + sy / r) / (1 + 1 / (r * r))) }
@@ -378,7 +383,7 @@ extension CanvasView {
                 let cx = g.ax + (it.x + it.w / 2 - g.ax) * k, cy = g.ay + (it.y + it.h / 2 - g.ay) * k
                 var n = it
                 n.w = it.w * k; n.h = it.h * k; n.x = cx - n.w / 2; n.y = cy - n.h / 2
-                if it.isText { n.fontSize = (it.fontSize ?? 24) * k }
+                if it.isText && !it.isNote { n.fontSize = (it.fontSize ?? 24) * k }
                 change[it.id] = n
             }
             store.show(change)
@@ -408,6 +413,40 @@ extension CanvasView {
             store.select(hit)
         }
         drawOverlay()
+    }
+
+    /// Notes take any shape: each side moves on its own (⇧ on a corner keeps the proportions), and
+    /// their text stays its size. `sx`, `sy`: the pointer from the opposite side, in the note's frame.
+    private func resizeNote(_ g: Gesture, _ before: CanvasItem, sx: Double, sy: Double, keepShape: Bool, snapOK: Bool) {
+        guard let store else { return }
+        let least = NoteStyle.minSide
+        var w = g.dirX == 0 ? before.w : max(least, sx)
+        var h = g.dirY == 0 ? before.h : max(least, sy)
+        let locked = keepShape && g.dirX != 0 && g.dirY != 0
+        if locked {
+            let k = max((sx + sy / g.ratio) / (1 + 1 / (g.ratio * g.ratio)) / before.w, least / min(before.w, before.h))
+            w = before.w * k; h = before.h * k
+        }
+        g.snap = nil
+        if snapOK && !locked && before.degrees == 0 {
+            if g.others == nil { g.others = store.sorted.filter { !$0.isHidden && $0.id != g.id }.map(\.bounds) }
+            let others = g.others!, tol = 6 / view.zoom
+            let ex = g.dirX != 0 ? Geo.snapEdge(g.ax + g.dirX * w, horizontal: true, others, tol: tol) : nil
+            let ey = g.dirY != 0 ? Geo.snapEdge(g.ay + g.dirY * h, horizontal: false, others, tol: tol) : nil
+            if let ex { w = max(least, (ex - g.ax) * g.dirX) }
+            if let ey { h = max(least, (ey - g.ay) * g.dirY) }
+            let rect = CGRect(x: g.dirX != 0 ? (g.dirX > 0 ? g.ax : g.ax - w) : g.ax - w / 2,
+                              y: g.dirY != 0 ? (g.dirY > 0 ? g.ay : g.ay - h) : g.ay - h / 2, width: w, height: h)
+            let gd = Geo.guidesFor(rect, others, showX: ex != nil, showY: ey != nil)
+            if !gd.guides.isEmpty { g.snap = Geo.Snap(guides: gd.guides) }
+        }
+        let a = before.degrees * Geo.rad, c = cos(a), s = sin(a)
+        let hx = g.dirX * w / 2, hy = g.dirY * h / 2
+        var next = before
+        next.w = w; next.h = h
+        next.x = g.ax + hx * c - hy * s - w / 2
+        next.y = g.ay + hx * s + hy * c - h / 2
+        store.show([g.id: next])
     }
 
     func endGesture() {

@@ -17,7 +17,7 @@ Crunch keeps the originals in a folder you control and gives you a proper canvas
   spacing as you drag.
 - **Layers and groups.** Group related images, name them, lock or hide them from the Layers panel in the
   sidebar. Press ⌘S to show or hide the sidebar, or rest the pointer on the window's left edge to bring it out.
-- **Text notes.** Add a few words next to your references.
+- **Text and sticky notes.** Add a few words next to your references, or press N for a sticky note.
 - **One board per project.** Boards live as tabs in the dock at the bottom. Each has its own background colour and
   pattern.
 - **Recently deleted.** Deleted images and notes wait there until you restore them or clear them out.
@@ -59,6 +59,7 @@ The first time, a quick tour shows you around; you can see it again from Setting
 | ⌘ + scroll, or pinch | Zoom |
 | ⌘S | Show or hide the sidebar |
 | ⌘G / ⇧⌘G | Group / ungroup |
+| N | Add a sticky note |
 | ⌘D | Duplicate |
 | ⌘Z / ⇧⌘Z | Undo / redo |
 | ⌥1–9 | Switch boards |
@@ -82,5 +83,5 @@ boards next to the ones you already have and never overwrites anything.
 ## A few more things
 
 - Crunch works fully offline. It only goes online when you add an image from a link, and to check
-  GitHub for a new version (at launch and from Settings › Updates). No account, no telemetry.
+  GitHub for new versions and download them (turn that off in Settings › General). No account, no telemetry.
 - Its library server listens only on this Mac (127.0.0.1); other machines can't reach it.

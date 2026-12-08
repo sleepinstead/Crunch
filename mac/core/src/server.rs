@@ -186,6 +186,7 @@ fn item_json(i: &Map<String, Value>, paths: &Paths) -> Value {
         "opacity": if i["opacity"].is_null() { json!(1) } else { i["opacity"].clone() },
         "fontWeight": i["font_weight"],
         "fontFamily": i["font_family"],
+        "note": note_json(i.get("note")),
         "x": i["x"],
         "y": i["y"],
         "w": i["w"],
@@ -505,9 +506,43 @@ pub fn font_family(v: Option<&Value>) -> Option<String> {
     v.and_then(Value::as_str).filter(|f| ["serif", "mono", "display", "hand"].contains(f)).map(String::from)
 }
 
-const TRASH_ITEM: &str = "INSERT OR REPLACE INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family,
+/// A sticky note's colour and style, cleaned and as the JSON the library stores; None for plain text.
+/// Takes the object the app sends or the stored JSON.
+pub fn note(v: Option<&Value>) -> Option<String> {
+    let parsed;
+    let o = match v? {
+        Value::Object(o) => o,
+        Value::String(s) if s.len() <= 500 => {
+            parsed = serde_json::from_str::<Value>(s).ok()?;
+            parsed.as_object()?
+        }
+        _ => return None,
+    };
+    let one_of = |k: &str, all: &[&'static str]| {
+        let got = o.get(k).and_then(Value::as_str);
+        all.iter().find(|a| Some(**a) == got).copied().unwrap_or(all[0])
+    };
+    let on = |k: &str| o.get(k).and_then(Value::as_bool).unwrap_or(false);
+    Some(
+        json!({
+            "color": one_of("color", &["yellow", "purple", "red", "orange", "green", "blue", "gray"]),
+            "align": one_of("align", &["center", "left", "right"]),
+            "valign": one_of("valign", &["middle", "top", "bottom"]),
+            "italic": on("italic"),
+            "underline": on("underline"),
+        })
+        .to_string(),
+    )
+}
+
+/// The stored note as the app reads it: an object, or null.
+fn note_json(v: Option<&Value>) -> Value {
+    note(v).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
+}
+
+const TRASH_ITEM: &str = "INSERT OR REPLACE INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note,
      group_id, group_name, name, locked, hidden, opacity, x, y, w, h, z, rotation, deleted_at)
-   SELECT i.id, i.project_id, p.name, i.kind, i.asset_id, i.text, i.font_size, i.color, i.font_weight, i.font_family,
+   SELECT i.id, i.project_id, p.name, i.kind, i.asset_id, i.text, i.font_size, i.color, i.font_weight, i.font_family, i.note,
      i.group_id, g.name, i.name, i.locked, i.hidden, i.opacity, i.x, i.y, i.w, i.h, i.z, i.rotation, ?
    FROM items i JOIN projects p ON p.id = i.project_id LEFT JOIN groups g ON g.id = i.group_id
    WHERE i.id = ?";
@@ -553,6 +588,7 @@ async fn list_trash(State(st): State<AppState>) -> Result<Json<Value>> {
                     "id": r["id"],
                     "kind": if as_str(r.get("kind")) == Some("text") { "text" } else { "image" },
                     "text": r["text"],
+                    "note": note_json(r.get("note")),
                     "name": r["name"],
                     "projectId": r["project_id"],
                     "projectName": r["project_name"],
@@ -609,9 +645,9 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                 let f = |k: &str, d: f64| t.get(k).and_then(Value::as_f64).unwrap_or(d);
                 let sv = |k: &str| as_str(t.get(k)).map(String::from);
                 c.execute(
-                    "INSERT OR REPLACE INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, group_id, name,
+                    "INSERT OR REPLACE INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, group_id, name,
                        locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     params![
                         tid,
                         project_id,
@@ -622,6 +658,7 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                         sv("color"),
                         t.get("font_weight").and_then(Value::as_i64),
                         font_family(t.get("font_family")),
+                        note(t.get("note")),
                         group_id,
                         sv("name"),
                         i64::from(truthy(t.get("locked"))),
@@ -740,6 +777,7 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                 let name = as_str(it.get("name")).map(js_trim).filter(|n| !n.is_empty()).map(|n| js_slice(n, 200));
                 let opacity = finite(it.get("opacity")).map(|o| o.clamp(0.0, 1.0)).unwrap_or(1.0);
                 let family = if is_text { font_family(it.get("fontFamily")) } else { None };
+                let sticky = if is_text { note(it.get("note")) } else { None };
                 let weight = if is_text {
                     finite(it.get("fontWeight")).filter(|w| [300.0, 400.0, 500.0, 600.0, 700.0].contains(w)).map(|w| w as i64)
                 } else {
@@ -747,12 +785,13 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                 };
                 c.prepare_cached(
                     "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, x, y, w, h, z, rotation,
-                       group_id, name, locked, hidden, opacity, font_weight, font_family, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       group_id, name, locked, hidden, opacity, font_weight, font_family, note, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON CONFLICT(id) DO UPDATE SET x = excluded.x, y = excluded.y, w = excluded.w, h = excluded.h,
                        z = excluded.z, rotation = excluded.rotation, text = excluded.text, font_size = excluded.font_size,
                        color = excluded.color, group_id = excluded.group_id, name = excluded.name, locked = excluded.locked,
                        hidden = excluded.hidden, opacity = excluded.opacity, font_weight = excluded.font_weight, font_family = excluded.font_family,
+                       note = excluded.note,
                        updated_at = excluded.updated_at",
                 )?
                 .execute(params![
@@ -776,6 +815,7 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                     opacity,
                     weight,
                     family,
+                    sticky,
                     now,
                     now
                 ])?;

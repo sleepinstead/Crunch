@@ -24,6 +24,12 @@ struct RootView: View {
                         .allowsHitTesting(false)
                 }
 
+                if let r = model.noteBar {
+                    let below = NoteBarPlace.below(r)
+                    NoteBar(below: below).inFocusScope(model.chrome).chrome()
+                        .layoutPlaced(NoteBarPlace(rect: r, below: below), size: g.size)
+                        .transition(.opacity)
+                }
                 SidebarView(size: g.size).inFocusScope(model.chrome)
 
                 VStack { Spacer(); DockView().inFocusScope(model.chrome) }
@@ -33,6 +39,14 @@ struct RootView: View {
                 ToastsView().frame(width: g.size.width).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 74)
 
                 TrashPanel(size: g.size)
+
+                if let version = model.updateVersion, model.updateShown, model.panel == nil {
+                    UpdateCard(version: version).inFocusScope(model.chrome).chrome()
+                        .padding(.trailing, 18)
+                        .padding(.bottom, updateBottom(in: g.size))
+                        .frame(width: g.size.width, height: g.size.height, alignment: .bottomTrailing)
+                        .transition(.opacity.combined(with: .offset(y: 8)))
+                }
 
                 popovers(in: g.size)
                 contextMenu(in: g.size)
@@ -56,6 +70,12 @@ struct RootView: View {
         .environment(\.motion, model.motion)
         .font(.jakarta(TypeSize.body, 500))
         .foregroundStyle(tone.text)
+    }
+
+    /// The update card's distance from the bottom: level with the dock, or above it when they'd meet.
+    private func updateBottom(in size: CGSize) -> CGFloat {
+        guard let dock = anchors["dock"], dock.maxX + 12 > size.width - 18 - UpdateCard.width else { return 18 }
+        return size.height - dock.minY + 12
     }
 
     // MARK: Popovers over the dock
@@ -96,7 +116,7 @@ struct RootView: View {
     // MARK: Dialogs
 
     @ViewBuilder private func dialogs(in size: CGSize) -> some View {
-        if model.confirmDelete != nil || model.showKeys || model.urlDialog != nil || model.updateOffer != nil {
+        if model.confirmDelete != nil || model.showKeys || model.urlDialog != nil {
             Color.hex(0x0F0F0F, 0.2).ignoresSafeArea().chrome().accessibilityHidden(true)
                 .onTapGesture { closeTopDialog() }
                 .transition(.opacity)
@@ -109,8 +129,6 @@ struct RootView: View {
                     UrlDialog(onClose: { model.urlDialog = nil }) { url in model.ingest([.url(url, fallback: nil)], at: at) }
                 } else if model.showKeys {
                     ShortcutsDialog { model.showKeys = false }
-                } else if let offer = model.updateOffer {
-                    UpdateDialog(offer: offer)
                 }
             }
             .chrome()
@@ -119,7 +137,7 @@ struct RootView: View {
         }
     }
 
-    /// A click on the dim backdrop: closes the dialog, as Escape does (not an update in progress).
+    /// A click on the dim backdrop: closes the dialog, as Escape does.
     private func closeTopDialog() { model.escape() }
 }
 
@@ -301,7 +319,7 @@ struct ShortcutsDialog: View {
         ("⌘ V", "Paste image or link"), ("Drop", "Add files or web images"), ("Drag empty canvas", "Select area"),
         ("Space + drag", "Pan"), ("Scroll", "Pan"), ("Pinch / ⌘ scroll", "Zoom"), (spaced("zoomToFit"), "Zoom to fit"), (spaced("actualSize"), "Zoom to 100%"),
         ("Double-click", "Focus an image"), ("⌥ drag", "Duplicate while moving"), ("Drag outside a corner", "Rotate (⇧ snaps 15°)"),
-        (spaced("rotate90"), "Rotate 90°"), ("Tab", "Next layer (⇧ previous)"), (spaced("addText").map { "\($0), then click" }, "Add text"), ("Double-click / ↵", "Edit text"), (spaced("duplicate"), "Duplicate"),
+        (spaced("rotate90"), "Rotate 90°"), ("Tab", "Next layer (⇧ previous)"), (spaced("addText").map { "\($0), then click" }, "Add text"), (spaced("addNote"), "Add sticky note"), ("Double-click / ↵", "Edit text"), (spaced("duplicate"), "Duplicate"),
         (stack.count == 2 ? stack.joined(separator: "  ") : nil, "Send back / bring front"), ("⌘ Z", "Undo"), (spaced("settings"), "Settings"), (spaced("toggleSidebar"), "Show or hide sidebar"), ("⌫", "Delete"), (board, "Switch project"),
         ]
         return list.compactMap { k, v in k.map { ($0, v) } }

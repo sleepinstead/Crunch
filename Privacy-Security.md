@@ -8,7 +8,7 @@ Your library is yours to copy or export with **File › Export Library**. Deleti
 
 ## When the app connects to the internet
 
-- **Updates.** Crunch checks GitHub Releases for updates after launch and when you check from Settings. It downloads an update when you choose to download it. GitHub receives your IP address and request details.
+- **Updates.** Crunch checks GitHub Releases for updates after launch, every few hours while it is open, and when you check from Settings. It downloads new versions automatically and asks before installing them. You can turn automatic downloads off in Settings; Crunch then downloads an update only when you choose to. GitHub receives your IP address and request details.
 - **Images from links.** When you add an image from a web address, Crunch requests that image or the page’s preview image from the relevant website. The website receives your IP address and request details.
 - **Contact.** Choosing **Contact Crunch** in the app opens the website’s contact form in your browser. Pressing **Send** on that page submits the form.
 

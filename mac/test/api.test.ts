@@ -151,6 +151,22 @@ test('deleted text goes to Recently deleted and restores with its layer properti
   assert.equal(back.fontFamily, 'serif');
 });
 
+test('a sticky note keeps its colour and style, through Recently deleted too', async () => {
+  const note = { color: 'blue', align: 'left', valign: 'top', italic: true, underline: false };
+  const put = await s.call('PUT', '/api/items', [text('note1', { text: '', note }), text('note2', { note: { color: 'plaid', align: 7 } }), text('note3')]);
+  assert.equal(put.status, 200, 'an empty note is fine');
+  const get = async (id: string) =>
+    (await s.call('GET', `/api/projects/${project}/items`)).data.find((i: { id: string }) => i.id === id);
+  assert.deepEqual((await get('note1')).note, note);
+  assert.deepEqual((await get('note2')).note, { color: 'yellow', align: 'center', valign: 'middle', italic: false, underline: false });
+  assert.equal((await get('note3')).note, null);
+  await s.call('DELETE', '/api/items', { ids: ['note1'] });
+  const entry = (await s.call('GET', '/api/trash')).data.find((e: { id: string }) => e.id === 'note1');
+  assert.deepEqual(entry.note, note);
+  await s.call('POST', '/api/trash/restore', { ids: ['note1'], fallbackProjectId: project });
+  assert.deepEqual((await get('note1')).note, note);
+});
+
 test('a text layer keeps only a known font family', async () => {
   await s.call('PUT', '/api/items', [text('fam1', { fontFamily: 'mono' }), text('fam2', { fontFamily: 'comic' })]);
   const items = (await s.call('GET', `/api/projects/${project}/items`)).data;

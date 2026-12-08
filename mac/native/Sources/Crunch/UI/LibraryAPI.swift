@@ -24,6 +24,7 @@ struct TrashItem: Decodable, Identifiable, Equatable {
     let id: String
     let kind: String
     let text: String?
+    let note: NoteStyle?
     let name: String?
     let projectId: String
     let projectName: String

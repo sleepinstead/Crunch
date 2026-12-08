@@ -244,7 +244,12 @@ enum TestScript {
         case "keys": for c in ShortcutCommand.all { print("KEYS \(c.id) \(model.settings.shortcuts.keys(c).map(\.label))") }
         case "theme": model.change(["uiTheme": arg]) { $0.uiTheme = arg }
         case "update":
-            model.updateOffer = UpdateOffer(version: arg, current: model.updater.current, notes: "## What's new\n- Native interface\n- Drag and drop fixed")
+            // model update <version> [available|downloading|ready|installing|failed]
+            model.updateVersion = arg
+            let stage = args.count > 2 ? args[2] : "available"
+            model.updateStage = ["downloading": .downloading(42), "ready": .ready, "installing": .installing, "failed": .failed("You're offline, or GitHub can't be reached right now.")][stage] ?? .available
+            model.updateShown = true
+        case "notemenu": model.noteMenu = arg.isEmpty ? nil : arg
         case "pasteurl":
             let pb = NSPasteboard(name: .init("crunch-test-\(UUID().uuidString)"))
             pb.clearContents()
@@ -320,7 +325,7 @@ enum TestScript {
             "urlDialog": m.urlDialog != nil,
             "confirmDelete": m.confirmDelete?.name ?? "",
             "trashConfirm": m.trashConfirm?.count ?? 0,
-            "update": m.updateOffer?.version ?? "",
+            "update": m.updateShown ? m.updateVersion ?? "" : "",
             "zoom": (m.zoom * 1000).rounded() / 1000,
             "textTool": m.textTool,
             "loaded": m.loaded,

@@ -369,12 +369,12 @@ private struct TourScene: View {
         ZStack(alignment: .topLeading) {
             HStack(spacing: 8) {
                 ForEach([0xF7F7F5, 0xF6EDE3, 0xE8EEF6, 0x1D1D1C] as [UInt32], id: \.self) { v in
-                    RoundedRectangle(cornerRadius: 6).fill(Color.hex(v)).frame(width: 22, height: 22)
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.hex(0x0F0F0F, 0.12), lineWidth: 1))
+                    Circle().fill(Color.hex(v)).frame(width: 22, height: 22)
+                        .overlay(Circle().strokeBorder(Color.hex(0x0F0F0F, 0.12), lineWidth: 1))
                 }
             }
             .padding(6)
-            RoundedRectangle(cornerRadius: 9).stroke(blue, lineWidth: 2).frame(width: 28, height: 28)
+            Circle().stroke(blue, lineWidth: 2).frame(width: 28, height: 28)
                 .offset(x: 3 + ring, y: 3)
         }
         .background(RoundedRectangle(cornerRadius: 12).fill(.white)

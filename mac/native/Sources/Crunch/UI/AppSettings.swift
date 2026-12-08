@@ -23,6 +23,7 @@ struct AppSettings: Equatable {
     var trashDays = 0              // 0 (never), 30, 90
     var sidebarEdge = "narrow"     // off | narrow | wide: the hover strip that brings the sidebar out
     var skippedVersion = ""
+    var autoUpdate = true          // download new versions in the background, then offer to restart
     var accent = ""                // "" (Crunch blue) or #RRGGBB
     var shortcuts = Shortcuts()
 
@@ -46,6 +47,7 @@ struct AppSettings: Equatable {
         imageSize = oneOf("imageSize", ["small", "medium", "large"], d.imageSize)
         wheel = oneOf("wheel", ["pan", "zoom"], d.wheel)
         showName = bool("showName", d.showName)
+        autoUpdate = bool("autoUpdate", d.autoUpdate)
         fadeDock = bool("fadeDock", d.fadeDock)
         newPattern = oneOf("newPattern", ["dots", "grid", "plain"], d.newPattern)
         if let c = raw["newColor"] as? String, c.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil { newColor = c }

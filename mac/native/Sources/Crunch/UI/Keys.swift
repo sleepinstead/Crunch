@@ -6,7 +6,7 @@ import AppKit
 extension AppModel {
     /// A dialog or the tour is up: canvas shortcuts are off, Return and Escape belong to it.
     var modalOpen: Bool {
-        confirmDelete != nil || showKeys || urlDialog != nil || updateOffer != nil || tour || trashConfirm != nil
+        confirmDelete != nil || showKeys || urlDialog != nil || tour || trashConfirm != nil
     }
 
     /// The canvas's selection right now (the published copy follows it up to 0.1 s later).
@@ -29,11 +29,8 @@ extension AppModel {
         if FillCenter.shared.popup != nil { FillCenter.shared.close(); return }
         if menu != nil { menu = nil; return }
         if popover != nil { popover = nil; return }
+        if noteMenu != nil { noteMenu = nil; return }
         if trashConfirm != nil { trashConfirm = nil; return }
-        if let offer = updateOffer {
-            if !updateBusy { dismissedThisSession.insert(offer.version); updateOffer = nil }
-            return
-        }
         if confirmDelete != nil { confirmDelete = nil; return }
         if urlDialog != nil { urlDialog = nil; return }
         if showKeys { showKeys = false; return }

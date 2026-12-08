@@ -26,6 +26,7 @@ struct DockView: View {
                 IconButton(icon: "Plus", tip: "New project") { model.createBoard() }
                 Rectangle().fill(t.border).frame(width: 1, height: 18).padding(.horizontal, 4)
                 IconButton(icon: "Type", on: model.textTool, tip: "Text", tipKey: model.key("addText")) { model.cmd("textTool", ["on": !model.textTool]) }
+                IconButton(icon: "StickyNote", tip: "Sticky note", tipKey: model.key("addNote")) { model.cmd("addNote") }
                 bgButton(active)
                 zoomButton
                 IconButton(icon: "Archive", on: model.panel == "trash", tip: "Recently deleted") { model.toggle(panel: "trash") }.anchor("open:trash")
@@ -167,8 +168,8 @@ struct DockView: View {
 
     private func bgButton(_ active: Project) -> some View {
         Button { model.popover = model.popover == "background" ? nil : "background" } label: {
-            RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(Color.hex(active.bgColor)).frame(width: 16, height: 16)
-                .insetRing(Color(white: 0.5, opacity: 0.35), radius: 5)
+            Circle().fill(Color.hex(active.bgColor)).frame(width: 18, height: 18)
+                .overlay(Circle().strokeBorder(Color(white: 0.5, opacity: 0.35), lineWidth: 1))
                 .frame(width: Metric.icon, height: Metric.icon)
         }
         .buttonStyle(ChipStyle(on: model.popover == "background", label: "Background"))
@@ -219,7 +220,7 @@ struct BackgroundPopover: View {
                             onCommit: { c in if let c { model.save(board: p.id, ["bgColor": c]) } },
                             onPreview: { c in model.save(board: p.id, ["bgColor": c]) })
                     ForEach(boardSwatches, id: \.self) { c in
-                        Swatch(color: c, on: p.bgColor.uppercased() == c, ring: false) { model.save(board: p.id, ["bgColor": c]) }
+                        Swatch(color: c, on: p.bgColor.uppercased() == c) { model.save(board: p.id, ["bgColor": c]) }
                     }
                 }
                 .padding(.top, 14)

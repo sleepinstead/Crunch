@@ -1,0 +1,201 @@
+import SwiftUI
+
+// The bar over selected sticky notes, as in Freeform: a colour dot and "Aa". Each opens a panel:
+// the seven colours, or the text's style.
+
+extension AppModel {
+    /// Where the bar goes: the selected notes on screen, or nil when it isn't shown.
+    func updateNoteBar() {
+        var next: CGRect?
+        if let store = canvas.store, !interacting, !store.selection.isEmpty {
+            let sel = store.selection.compactMap { store.items[$0] }
+            if sel.allSatisfy({ $0.isNote && $0.selectable }), let b = Geo.boundsOf(sel) {
+                let v = canvas.view
+                next = CGRect(x: b.minX * v.zoom + v.x, y: b.minY * v.zoom + v.y, width: b.width * v.zoom, height: b.height * v.zoom)
+            }
+        }
+        if next != noteBar { noteBar = next }
+        if next == nil, noteMenu != nil, !interacting { noteMenu = nil }
+    }
+}
+
+struct NoteBar: View {
+    /// The panel opens under the bar, when there is no room over it.
+    let below: Bool
+    @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
+
+    private var notes: [CanvasItem] { model.selectedItems.filter(\.isNote) }
+    private func same<T: Equatable>(_ f: (CanvasItem) -> T) -> T? {
+        notes.first.flatMap { a in notes.allSatisfy { f($0) == f(a) } ? f(a) : nil }
+    }
+    private func set(_ f: [String: Any]) { model.cmd("noteStyle", f) }
+    private func open(_ m: String) {
+        withAnimation(Ease.standard(0.14, motion: model.motion)) { model.noteMenu = model.noteMenu == m ? nil : m }
+    }
+
+    var body: some View {
+        VStack(spacing: 8) {
+            if !below { panel }
+            bar
+            if below { panel }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Sticky note")
+    }
+
+    private var bar: some View {
+        HStack(spacing: 2) {
+            Button { open("color") } label: {
+                dot(same { $0.note?.color ?? "yellow" }).frame(width: Metric.icon, height: Metric.icon)
+            }
+            .buttonStyle(ChipStyle(on: model.noteMenu == "color", label: "Note color"))
+            .tooltip("Note color")
+            .accessibilityLabel("Note color")
+            Button { open("text") } label: {
+                Text("Aa").font(.jakarta(TypeSize.emphasis, 600)).frame(width: Metric.icon, height: Metric.icon)
+            }
+            .buttonStyle(ChipStyle(on: model.noteMenu == "text", label: "Text style"))
+            .tooltip("Text style")
+            .accessibilityLabel("Text style")
+        }
+        .modifier(Card(t: t, padding: 4))
+    }
+
+    @ViewBuilder private var panel: some View {
+        if let m = model.noteMenu {
+            Group {
+                if m == "color" { colors } else { text }
+            }
+            .modifier(Card(t: t, padding: 6))
+            .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: below ? .top : .bottom)))
+        }
+    }
+
+    private func dot(_ color: String?, size: CGFloat = 18) -> some View {
+        Circle()
+            .fill(color.map { AnyShapeStyle(Color.hex(NoteStyle.hex($0))) }
+                  ?? AnyShapeStyle(AngularGradient(colors: (NoteStyle.colors + [NoteStyle.colors[0]]).map { .hex($0.hex) }, center: .center)))
+            .overlay(Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 1))
+            .frame(width: size, height: size)
+    }
+
+    private var colors: some View {
+        let now = same { $0.note?.color ?? "yellow" }
+        return HStack(spacing: 2) {
+            ForEach(NoteStyle.colors, id: \.id) { c in
+                NoteSwatch(name: c.name, on: c.id == now, action: { set(["color": c.id]) }) { dot(c.id, size: 20) }
+            }
+        }
+    }
+
+    private var text: some View {
+        let size = same { $0.fontSize ?? NoteStyle.fontSize }
+        let bold = same { ($0.fontWeight ?? 500) >= 700 } == true
+        let italic = same { $0.note?.italic == true } == true
+        let underline = same { $0.note?.underline == true } == true
+        let list = same { NoteText.isList($0.text ?? "") } == true
+        let align = same { $0.note?.align ?? "center" }, valign = same { $0.note?.valign ?? "middle" }
+        return VStack(spacing: 4) {
+            HStack(spacing: 2) {
+                toggle("Bold", "Bold", bold) { set(["bold": !bold]) }
+                    .disabled(!notes.contains { Fonts.hasWeights($0.fontFamily) })
+                toggle("Italic", "Italic", italic) { set(["italic": !italic]) }
+                toggle("Underline", "Underline", underline) { set(["underline": !underline]) }
+                toggle("List", "Bulleted list", list) { set(["list": !list]) }
+                line
+                toggle("Minus", "Smaller text", false) { set(["size": step(size, -1)]) }
+                Text(size.map { "\(Int($0.rounded()))" } ?? "–").font(.jakarta(TypeSize.body, 500, tabular: true)).foregroundStyle(t.text)
+                    .frame(width: 26).accessibilityLabel("Text size \(size.map { "\(Int($0.rounded()))" } ?? "mixed")")
+                toggle("Plus", "Larger text", false) { set(["size": step(size, 1)]) }
+            }
+            HStack(spacing: 2) {
+                toggle("AlignLeft", "Align left", align == "left") { set(["align": "left"]) }
+                toggle("AlignCenter", "Align center", align == "center") { set(["align": "center"]) }
+                toggle("AlignRight", "Align right", align == "right") { set(["align": "right"]) }
+                Spacer(minLength: 0)
+                toggle("ArrowUpToLine", "Text at the top", valign == "top") { set(["valign": "top"]) }
+                toggle("FoldVertical", "Text in the middle", valign == "middle") { set(["valign": "middle"]) }
+                toggle("ArrowDownToLine", "Text at the bottom", valign == "bottom") { set(["valign": "bottom"]) }
+            }
+        }
+        .fixedSize()
+    }
+
+    private var line: some View { Rectangle().fill(t.border).frame(width: 1, height: 18).padding(.horizontal, 4) }
+
+    private func toggle(_ icon: String, _ tip: String, _ on: Bool, _ action: @escaping () -> Void) -> some View {
+        IconButton(icon: icon, on: on, tip: tip, action: action)
+    }
+
+    /// The next size up or down.
+    private func step(_ size: Double?, _ by: Int) -> Double {
+        let now = size ?? NoteStyle.fontSize
+        return by > 0 ? NoteStyle.sizes.first { $0 > now + 0.5 } ?? now : NoteStyle.sizes.last { $0 < now - 0.5 } ?? now
+    }
+
+    /// The dock's surface.
+    private struct Card: ViewModifier {
+        let t: Tone, padding: CGFloat
+        func body(content: Content) -> some View {
+            content.padding(padding)
+                .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).dockShadow(t, radius: Metric.Radius.panel))
+        }
+    }
+}
+
+private struct NoteSwatch<Dot: View>: View {
+    let name: String, on: Bool
+    let action: () -> Void
+    @ViewBuilder let dot: () -> Dot
+    @Environment(\.tone) private var t
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            dot()
+                .overlay(Circle().stroke(on ? t.text : .clear, lineWidth: 1.5).padding(-3.5))
+                .scaleEffect(hover ? 1.1 : 1)
+                .animation(.easeOut(duration: 0.12), value: hover)
+                .frame(width: Metric.icon, height: Metric.icon)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(Plain(radius: 15, label: name))
+        .onHover { hover = $0 }
+        .tooltip(name)
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// Centred over the notes, clear of their handles; at the window's top when they reach it.
+struct NoteBarPlace: Layout {
+    let rect: CGRect
+    let below: Bool
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize { proposal.replacingUnspecifiedDimensions() }
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        guard let v = subviews.first else { return }
+        let s = v.sizeThatFits(.unspecified)
+        let x = max(8, min(rect.midX - s.width / 2, bounds.width - s.width - 8))
+        // The bar itself stays put whichever way its panel opens.
+        let y = rect.minY - 16 - (below ? Self.bar : s.height)
+        v.place(at: CGPoint(x: bounds.minX + x, y: bounds.minY + max(8, min(y, bounds.height - 74 - s.height))), anchor: .topLeading, proposal: ProposedViewSize(s))
+    }
+    private static let bar = Metric.icon + 8
+    /// Is there too little room above the bar for its panel?
+    static func below(_ r: CGRect) -> Bool { r.minY < 150 }
+}
+
+/// Apple's sidebar symbol (sidebar.left), from its SF Symbols template.
+struct SidebarGlyph: Shape {
+    private static let base: CGPath = {
+        let p = CGMutablePath()
+        SVGPath.add("M39.3066-5.32227L46.1914-5.32227L46.1914-64.9414L39.3066-64.9414ZM26.6113 0.390625L84.668 0.390625C94.6777 0.390625 100.342-5.66406 100.342-16.5039L100.342-53.9062C100.342-64.7461 94.6777-70.8008 84.668-70.8008L26.6113-70.8008C15.8203-70.8008 9.76562-64.7461 9.76562-53.9062L9.76562-16.5039C9.76562-5.66406 15.8203 0.390625 26.6113 0.390625ZM26.6113-6.68945C20.3613-6.68945 16.7969-10.2051 16.7969-16.5039L16.7969-53.9062C16.7969-60.2051 20.3613-63.7207 26.6113-63.7207L83.4961-63.7207C89.7949-63.7207 93.3105-60.2051 93.3105-53.9062L93.3105-16.5039C93.3105-10.2051 89.7949-6.68945 83.4961-6.68945ZM31.9336-49.5605C33.252-49.5605 34.375-50.7324 34.375-52.002C34.375-53.2715 33.252-54.3457 31.9336-54.3457L24.2676-54.3457C22.998-54.3457 21.875-53.2715 21.875-52.002C21.875-50.7324 22.998-49.5605 24.2676-49.5605ZM31.9336-39.7949C33.252-39.7949 34.375-40.918 34.375-42.2363C34.375-43.5059 33.252-44.5801 31.9336-44.5801L24.2676-44.5801C22.998-44.5801 21.875-43.5059 21.875-42.2363C21.875-40.918 22.998-39.7949 24.2676-39.7949ZM31.9336-30.0293C33.252-30.0293 34.375-31.1523 34.375-32.4219C34.375-33.6914 33.252-34.7656 31.9336-34.7656L24.2676-34.7656C22.998-34.7656 21.875-33.6914 21.875-32.4219C21.875-31.1523 22.998-30.0293 24.2676-30.0293Z", to: p)
+        return p
+    }()
+    func path(in rect: CGRect) -> Path {
+        let b = Self.base.boundingBoxOfPath
+        let k = min(rect.width / b.width, rect.height / b.height)
+        var t = CGAffineTransform(translationX: rect.midX, y: rect.midY).scaledBy(x: k, y: k).translatedBy(x: -b.midX, y: -b.midY)
+        return Path(Self.base.copy(using: &t) ?? Self.base)
+    }
+}

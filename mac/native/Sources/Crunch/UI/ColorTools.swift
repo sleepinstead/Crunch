@@ -130,15 +130,16 @@ struct ColorPickerView: View {
             if showHex {
                 HStack(spacing: 8) {
                     if swatches.isEmpty {
-                        RoundedRectangle(cornerRadius: Metric.Radius.field).fill(Color.hex(ColorMath.hex(hsv))).frame(width: 32, height: Metric.control)
-                            .insetRing(Color(white: 0.5, opacity: 0.3), radius: 8)
+                        Circle().fill(Color.hex(ColorMath.hex(hsv))).frame(width: Swatch.size, height: Swatch.size)
+                            .overlay(Circle().strokeBorder(Color(white: 0.5, opacity: 0.3), lineWidth: 1))
                     }
                     TextField("", text: $hexText)
                         .focused($hexFocused)
                         .modifier(FieldStyle(focused: hexFocused, accent: false))
                         .font(.jakarta(TypeSize.body, 400, tabular: true))
                         .onChange(of: hexText) { v in
-                            if let n = ColorMath.normalize(v), v.replacingOccurrences(of: "#", with: "").count == 6 {
+                            // Only what was typed: showing a colour doesn't set it.
+                            if let n = ColorMath.normalize(v), v.replacingOccurrences(of: "#", with: "").count == 6, n != last.uppercased() {
                                 hsv = ColorMath.hsv(n)
                                 last = n
                                 onChange(n)
@@ -149,7 +150,7 @@ struct ColorPickerView: View {
                         .focusItem(ring: false, onFocus: { hexFocused = true }, focusedNow: hexFocused)
                         .accessibilityLabel("Hex colour")
                     ForEach(swatches, id: \.self) { c in
-                        Swatch(color: c, on: last.uppercased() == c, radius: Metric.Radius.field, ring: false, size: Metric.control) {
+                        Swatch(color: c, on: last.uppercased() == c) {
                             hsv = ColorMath.hsv(c)
                             last = c
                             hexText = c
@@ -262,11 +263,11 @@ struct FillRow: View {
                     }
                 }
                 .frame(width: 20, height: 20)
-                .clipShape(RoundedRectangle(cornerRadius: Metric.Radius.xs))
-                .insetRing(Color(white: 0.5, opacity: 0.4), radius: 4)
-                .overlay(RoundedRectangle(cornerRadius: Metric.Radius.sm).stroke(open ? t.accent : .clear, lineWidth: 2).padding(-2))
+                .clipShape(Circle())
+                .overlay(Circle().strokeBorder(Color(white: 0.5, opacity: 0.4), lineWidth: 1))
+                .overlay(Circle().stroke(open ? t.accent : .clear, lineWidth: 2).padding(-2))
             }
-            .buttonStyle(Plain(radius: 4, label: title))
+            .buttonStyle(Plain(radius: 10, label: title))
             .accessibilityLabel(title)
             .accessibilityValue(mixed ? "Mixed" : color ?? "Auto")
             .padding(.leading, 3)
@@ -402,26 +403,19 @@ private struct TopClamp: ViewModifier {
 struct Swatch: View {
     let color: String
     let on: Bool
-    var radius: CGFloat = Metric.Radius.sm
-    /// The accent ring around the chosen swatch.
-    var ring = true
-    /// Every swatch in the app: a rounded square this size.
-    static let standard: CGFloat = 24
-    var size: CGFloat = Swatch.standard
+    /// Every swatch in the app: a circle this size.
+    static let size: CGFloat = 24
     let action: () -> Void
-    @Environment(\.tone) private var t
     @State private var hover = false
     var body: some View {
         Button(action: action) {
-            RoundedRectangle(cornerRadius: radius).fill(Color.hex(color))
-                .frame(width: size, height: size)
-                .insetRing(Color(white: 0.5, opacity: 0.3), radius: radius)
-                .overlay(RoundedRectangle(cornerRadius: radius + 2).stroke(on && ring ? t.surface : .clear, lineWidth: 2).padding(-1))
-                .overlay(RoundedRectangle(cornerRadius: radius + 3.5).stroke(on && ring ? t.accent : .clear, lineWidth: 1.5).padding(-2.75))
+            Circle().fill(Color.hex(color))
+                .frame(width: Self.size, height: Self.size)
+                .overlay(Circle().strokeBorder(Color(white: 0.5, opacity: 0.3), lineWidth: 1))
                 .scaleEffect(hover ? 1.08 : 1)
                 .animation(.timingCurve(0.2, 0.8, 0.2, 1, duration: 0.12), value: hover)
         }
-        .buttonStyle(Plain(radius: radius, group: "swatches", selectsOnFocus: true, selected: on, label: color))
+        .buttonStyle(Plain(radius: Self.size / 2, group: "swatches", selectsOnFocus: true, selected: on, label: color))
         .onHover { hover = $0 }
         .tooltip(color)
         .accessibilityLabel("Colour \(color)")

@@ -222,10 +222,14 @@ fn migrate_v2(db: &Connection) -> rusqlite::Result<()> {
 /// Columns added without a schema version: nullable, and ignored by versions that don't know them,
 /// so a library opened here still opens in an older Crunch. Runs on every open; a no-op once the columns exist.
 fn ensure_optional_columns(db: &Connection) -> rusqlite::Result<()> {
-    // Text layers choose a typeface (null: the default sans).
+    // font_family: a text layer's typeface (null: the default sans).
+    // note: a text layer drawn as a sticky note, with its colour and style as JSON (null: plain text).
     for t in ["items", "trash"] {
-        if !cols(db, t)?.iter().any(|c| c == "font_family") {
-            db.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN font_family TEXT"))?;
+        let have = cols(db, t)?;
+        for c in ["font_family", "note"] {
+            if !have.iter().any(|h| h == c) {
+                db.execute_batch(&format!("ALTER TABLE {t} ADD COLUMN {c} TEXT"))?;
+            }
         }
     }
     Ok(())
@@ -448,12 +452,12 @@ pub mod tests {
         assert_eq!(version(&s), SCHEMA_VERSION);
         let c = s.conn();
         let items = cols(&c, "items").unwrap();
-        for col in ["kind", "text", "font_size", "color", "rotation", "group_id", "name", "locked", "hidden", "opacity", "font_weight", "font_family"] {
+        for col in ["kind", "text", "font_size", "color", "rotation", "group_id", "name", "locked", "hidden", "opacity", "font_weight", "font_family", "note"] {
             assert!(items.iter().any(|x| x == col), "items.{col}");
         }
         assert!(!items.iter().any(|x| x == "free_ratio"));
         let trash = cols(&c, "trash").unwrap();
-        for col in ["kind", "text", "group_name", "opacity", "font_family"] {
+        for col in ["kind", "text", "group_name", "opacity", "font_family", "note"] {
             assert!(trash.iter().any(|x| x == col), "trash.{col}");
         }
         assert!(cols(&c, "projects").unwrap().iter().any(|x| x == "density"));

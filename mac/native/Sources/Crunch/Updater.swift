@@ -23,7 +23,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
     var current: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "0.0.0" }
     private var publicKey: String { Bundle.main.object(forInfoDictionaryKey: "CrunchUpdatePublicKey") as? String ?? "" }
 
-    // Download and install progress, polled by the update dialog.
+    // Download and install progress, polled by the update card.
     private let lock = NSLock()
     private var progress: [String: Any] = ["stage": "idle", "downloaded": 0, "total": NSNull(), "error": NSNull()]
     private func setProgress(_ f: (inout [String: Any]) -> Void) { lock.lock(); f(&progress); lock.unlock() }
@@ -31,6 +31,9 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
     private var session: URLSession?
     /// A downloaded, verified update waiting for Install & Restart.
     private var ready: (version: String, file: URL)?
+    /// Counts downloads, so one that was cancelled or replaced can't finish later.
+    private var generation = 0
+    private func stillCurrent(_ g: Int) -> Bool { lock.lock(); defer { lock.unlock() }; return g == generation }
 
     func handle(_ cmd: String, args: [String: Any], reply: @escaping (Result<Any?, Failure>) -> Void) {
         switch cmd {
@@ -123,13 +126,16 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
     /// until update_apply.
     private func download(_ version: String, _ reply: @escaping (Result<Any?, Failure>) -> Void) {
         cancel()
+        lock.lock(); let mine = generation; lock.unlock()
         setProgress { $0 = ["stage": "downloading", "downloaded": 0, "total": NSNull(), "error": NSNull()] }
         let fail: (Failure) -> Void = { e in
+            guard self.stillCurrent(mine) else { return }
             self.setProgress { $0["stage"] = "failed"; $0["error"] = e.message }
             reply(.failure(e))
         }
         guard Self.newer(version, than: current) else { return fail(Failure(message: "Crunch only updates to a newer version.")) }
         manifest(version) { r in
+            guard self.stillCurrent(mine) else { return }
             guard case .success(let m) = r else { if case .failure(let e) = r { fail(e) }; return }
             guard m.version.trimmingCharacters(in: CharacterSet(charactersIn: "v")) == version,
                   let platform = m.platforms["darwin-aarch64"] ?? m.platforms["darwin-aarch64-app"],
@@ -145,7 +151,11 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
                         try? FileManager.default.removeItem(at: file)
                         return fail(Failure(message: "The update's signature didn't match, so it wasn't installed."))
                     }
-                    self.lock.lock(); self.ready = (version, file); self.lock.unlock()
+                    self.lock.lock()
+                    let current = self.generation == mine
+                    if current { self.ready = (version, file) }
+                    self.lock.unlock()
+                    guard current else { try? FileManager.default.removeItem(at: file); return }
                     self.setProgress { $0["stage"] = "ready" }
                     reply(.success(NSNull()))
                 }
@@ -168,7 +178,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
             }
             self.setProgress { $0["stage"] = "restarting" }
             reply(.success(NSNull()))
-            // Let the dialog show "Restarting…" before the window goes away.
+            // Let the card show "Restarting…" before the window goes away.
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.6) { Self.relaunch() }
         }
     }
@@ -178,7 +188,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
         session?.invalidateAndCancel()
         session = nil
         downloadDone = nil
-        lock.lock(); let r = ready; ready = nil; lock.unlock()
+        lock.lock(); let r = ready; ready = nil; generation += 1; lock.unlock()
         if let r { try? FileManager.default.removeItem(at: r.file) }
         setProgress { $0 = ["stage": "idle", "downloaded": 0, "total": NSNull(), "error": NSNull()] }
     }

@@ -17,8 +17,10 @@ struct Drawer<Content: View>: View {
     @Environment(\.tone) private var t
     @Environment(\.motion) private var motion
 
+    static func width(in size: CGSize) -> CGFloat { min(380, size.width - 24) }
+
     var body: some View {
-        let w = min(380, size.width - 24)
+        let w = Self.width(in: size)
         VStack(spacing: 0) { content() }
             .frame(width: w, height: max(minHeight, size.height - 24))
             // Clip the content to the corners first, then draw the surface, hairline and shadow
@@ -97,7 +99,7 @@ extension AppModel {
                     await self.savePending()
                     try await LibraryAPI.export(canvas: id, to: dest)
                     NSWorkspace.shared.activateFileViewerSelecting([dest])
-                } catch { self.toast("Export failed: \(error.localizedDescription)", error: true) }
+                } catch { self.toast("Export failed", error: true) }
                 done()
             }
         }
@@ -120,11 +122,10 @@ extension AppModel {
     func importBackup(_ url: URL) async {
         do {
             let r = try await LibraryAPI.importLibrary(from: url)
-            let skipped = r.skippedImages > 0 ? " \(r.skippedImages) image\(r.skippedImages == 1 ? "" : "s") couldn’t be read." : ""
-            toast("Imported \(r.projects) canvas\(r.projects == 1 ? "" : "es") and \(r.images) image\(r.images == 1 ? "" : "s").\(skipped)")
+            toast(r.skippedImages > 0 ? "Imported, \(r.skippedImages) skipped" : "Imported")
             await loadProjects()
         } catch {
-            toast("Import failed: \(error.localizedDescription)", error: true)
+            toast("Import failed", error: true)
         }
     }
 }
@@ -251,7 +252,7 @@ struct TrashPanel: View {
     }
 
     private func restore(_ ids: [String]) {
-        guard let board = model.activeId else { model.toast("Make a canvas first, then restore.", error: true); return }
+        guard let board = model.activeId else { model.toast("Make a canvas first", error: true); return }
         Task {
             do {
                 let r = try await LibraryAPI.restore(ids, fallback: board)
@@ -260,10 +261,11 @@ struct TrashPanel: View {
                 if r.restored.contains(where: { $0.projectId == model.canvas.board?.id }) { model.cmd("reload") }
                 model.refreshPreviews()
                 if let elsewhere = r.restored.first(where: { $0.projectId != board }), let name = model.projects.first(where: { $0.id == elsewhere.projectId })?.name {
-                    model.toast("Restored to “\(name)”")
+                    model.toast("Restored to \(name)")
+                } else {
+                    model.toast("Restored")
                 }
-                model.toast(r.restored.count > 1 ? "Restored \(r.restored.count) layers" : "Restored")
-            } catch { model.toast(error.localizedDescription, error: true) }
+            } catch { model.toast("Couldn’t restore", error: true) }
         }
     }
 
@@ -279,8 +281,8 @@ struct TrashPanel: View {
                     items = items?.filter { !ids.contains($0.id) }
                     selected.subtract(ids)
                 }
-                model.toast("Deleted forever")
-            } catch { model.toast(error.localizedDescription, error: true) }
+                model.toast("Deleted")
+            } catch { model.toast("Couldn’t delete", error: true) }
         }
     }
 }

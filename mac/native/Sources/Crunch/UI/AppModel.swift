@@ -179,7 +179,7 @@ final class AppModel: ObservableObject {
             if !ps.contains(where: { $0.id == activeId }) { activeId = recent.first?.id }
             refreshPreviews()
         } catch {
-            toast("Couldn’t load your canvases: \(error.localizedDescription)", error: true)
+            toast("Couldn’t load", error: true)
         }
     }
 
@@ -267,6 +267,12 @@ final class AppModel: ObservableObject {
         dismissToast(id, after: error ? 6 : 2.6)
     }
 
+    func closeToast(_ id: Int) {
+        // It goes from under the pointer, which then may never leave it.
+        toastsHeld = false
+        withAnimation(Ease.standard(0.14, motion: motion)) { toasts.removeAll { $0.id == id } }
+    }
+
     /// Toasts stay while the pointer is on them.
     private func dismissToast(_ id: Int, after: Double) {
         DispatchQueue.main.asyncAfter(deadline: .now() + after) { [weak self] in
@@ -283,7 +289,7 @@ final class AppModel: ObservableObject {
         showActive()
         if patch["imageRadius"] != nil || patch["imageShadow"] != nil { refreshPreviews() }
         Task {
-            do { try await LibraryAPI.updateSettings(patch) } catch { toast("Couldn’t save settings: \(error.localizedDescription)", error: true) }
+            do { try await LibraryAPI.updateSettings(patch) } catch { toast("Couldn’t save", error: true) }
         }
     }
 
@@ -302,7 +308,7 @@ final class AppModel: ObservableObject {
         livePatch = [:]
         guard !patch.isEmpty else { return }
         Task {
-            do { try await LibraryAPI.updateSettings(patch) } catch { toast("Couldn’t save settings: \(error.localizedDescription)", error: true) }
+            do { try await LibraryAPI.updateSettings(patch) } catch { toast("Couldn’t save", error: true) }
         }
     }
 
@@ -325,7 +331,7 @@ final class AppModel: ObservableObject {
         let timer = Timer.scheduledTimer(withTimeInterval: 0.25, repeats: false) { [weak self] _ in
             Task { @MainActor in
                 guard let self, let pending = self.saveTimers.removeValue(forKey: id) else { return }
-                do { try await LibraryAPI.updateProject(id, pending.patch) } catch { self.toast("Couldn’t save: \(error.localizedDescription)", error: true) }
+                do { try await LibraryAPI.updateProject(id, pending.patch) } catch { self.toast("Couldn’t save", error: true) }
             }
         }
         saveTimers[id] = (merged, timer)
@@ -379,7 +385,7 @@ final class AppModel: ObservableObject {
                 let p = try await LibraryAPI.createProject(fields)
                 projects.append(p)
                 open(board: p.id)
-            } catch { toast(error.localizedDescription, error: true) }
+            } catch { toast("Couldn’t make canvas", error: true) }
         }
     }
 
@@ -395,7 +401,7 @@ final class AppModel: ObservableObject {
                 let p = try await LibraryAPI.duplicateProject(id)
                 withAnimation(Ease.popup(true, motion: motion)) { projects.append(p) }
                 refreshPreviews()
-            } catch { toast(error.localizedDescription, error: true) }
+            } catch { toast("Couldn’t duplicate", error: true) }
         }
     }
 
@@ -407,7 +413,7 @@ final class AppModel: ObservableObject {
                 withAnimation(Ease.popup(true, motion: motion)) { projects.removeAll { $0.id == target.id } }
                 if activeId == target.id { activeId = recent.first?.id }
                 refreshPreviews()
-            } catch { toast(error.localizedDescription, error: true) }
+            } catch { toast("Couldn’t delete", error: true) }
         }
     }
 

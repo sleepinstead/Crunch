@@ -122,13 +122,13 @@ final class CanvasStore {
             return [it.x, it.y, it.w, it.h, it.z, it.degrees].allSatisfy(\.isFinite)
         }
         guard valid else {
-            onToast?("Couldn’t save: a layer had an invalid size or position.", true)
+            onToast?("Couldn’t save", true)
             resync()
             return
         }
         Saver.shared.save(change) { [weak self] error in
-            guard let error else { return }
-            self?.onToast?("Couldn’t save: \(error)", true)
+            guard error != nil else { return }
+            self?.onToast?("Couldn’t save", true)
             self?.resync()
         }
     }
@@ -166,7 +166,7 @@ final class CanvasStore {
         groups[id] = name
         onGroups?(groups)
         CanvasAPI.saveGroup(id: id, name: name, board: boardId) { [weak self] error in
-            if let error { self?.onToast?(error, true) }
+            if error != nil { self?.onToast?("Couldn’t save", true) }
         }
     }
 

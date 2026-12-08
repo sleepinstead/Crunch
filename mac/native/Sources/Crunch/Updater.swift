@@ -11,7 +11,7 @@ import Foundation
 /// and stops ("ready"); update_apply installs it and restarts. update_cancel stops a download or
 /// drops a downloaded update.
 final class Updater: NSObject, URLSessionDownloadDelegate {
-    struct Failure: Error { let message: String }
+    struct Failure: Error { let message: String; var offline = false }
 
     private static let repo = "sleepinstead/Crunch"
     private let env = ProcessInfo.processInfo.environment
@@ -67,7 +67,7 @@ final class Updater: NSObject, URLSessionDownloadDelegate {
 
     private func short(_ e: Error) -> Failure {
         let ns = e as NSError
-        if ns.domain == NSURLErrorDomain { return Failure(message: "You're offline, or GitHub can't be reached right now.") }
+        if ns.domain == NSURLErrorDomain { return Failure(message: "You're offline, or GitHub can't be reached right now.", offline: true) }
         return Failure(message: e.localizedDescription)
     }
 

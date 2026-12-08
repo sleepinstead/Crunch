@@ -132,10 +132,6 @@ enum Ingest {
             }
         }
     }
-
-    static func host(_ u: String) -> String {
-        URL(string: u)?.host?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression) ?? "that link"
-    }
 }
 
 extension AppModel {
@@ -156,26 +152,23 @@ extension AppModel {
         let view = canvas.view
         Task {
             var assets: [CanvasView.NewAsset] = []
-            var errors: [String] = []
+            var failed = 0
             await withTaskGroup(of: (Int, Result<Asset, Error>).self) { group in
                 for (i, s) in sources.enumerated() {
                     group.addTask { do { return (i, .success(try await Ingest.resolve(s))) } catch { return (i, .failure(error)) } }
                 }
                 var results = Array(repeating: Result<Asset, Error>?.none, count: sources.count)
                 for await (i, r) in group { results[i] = r }
-                for (i, r) in results.enumerated() {
+                for r in results {
                     switch r {
                     case .success(let a)?: assets.append(.init(id: a.id, src: a.src, width: a.width, height: a.height, sourceUrl: a.sourceUrl))
-                    case .failure(let e)?:
-                        var whereFrom = ""
-                        if case .url(let u, _) = sources[i] { whereFrom = " from \(Ingest.host(u))" }
-                        errors.append("Couldn’t add image\(whereFrom) — \(e.localizedDescription)")
+                    case .failure?: failed += 1
                     case nil: break
                     }
                 }
             }
             canvas.removePlaceholders(id: id)
-            if !errors.isEmpty { toast(errors.count > 1 ? "\(errors.count) images couldn’t be added. \(errors[0])" : errors[0], error: true) }
+            if failed > 0 { toast(failed > 1 ? "Couldn’t add \(failed) images" : "Couldn’t add image", error: true) }
             // Another canvas may have been opened while uploading; the images go where they were added.
             guard !assets.isEmpty else { return }
             if canvas.store?.boardId == store.boardId {
@@ -191,8 +184,8 @@ extension AppModel {
     func paste(at placement: Placement? = nil, from pb: NSPasteboard = .general) {
         let sources = Ingest.sources(from: pb, preferOriginal: settings.preferOriginal)
         if sources.isEmpty {
-            if placement != nil { toast("The clipboard has no image or image link") }
-            else if pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false { toast("Paste an image or an image link to add it") }
+            if placement != nil { toast("Nothing to paste") }
+            else if pb.string(forType: .string)?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty == false { toast("Nothing to paste") }
             return
         }
         ingest(sources, at: placement ?? (settings.pasteAt == "cursor" ? .cursor : .center))
@@ -201,7 +194,7 @@ extension AppModel {
     /// Drop on the canvas: exactly where it was dropped.
     func drop(_ pb: NSPasteboard, at point: CGPoint) -> Bool {
         let sources = Ingest.sources(from: pb, preferOriginal: settings.preferOriginal)
-        guard !sources.isEmpty else { toast("Nothing to add — drop images or image links"); return false }
+        guard !sources.isEmpty else { toast("Nothing to add"); return false }
         ingest(sources, at: .screen(point), exact: true)
         return true
     }
@@ -238,7 +231,7 @@ extension AppModel {
         if let data {
             if ext == "png" { pb.setData(data, forType: .png) } else if let img = NSImage(data: data), let tiff = img.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
         }
-        toast(sel.count > 1 ? "Copied \(sel.count) images" : "Copied image")
+        toast(sel.count > 1 ? "\(sel.count) copied" : "Copied")
     }
 
     func openImage(_ it: CanvasItem) {

@@ -63,17 +63,19 @@ struct RootView: View {
                         .transition(model.motion == 0 ? .opacity : .opacity.combined(with: .scale(scale: 1.02)))
                 }
 
-                ToastsView().inFocusScope(model.chrome).frame(width: g.size.width).frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, model.home ? 24 : 74)
-
                 TrashPanel(size: g.size)
 
-                if let version = model.updateVersion, model.updateShown, model.panel == nil {
-                    UpdateCard(version: version).inFocusScope(model.chrome).chrome()
-                        .padding(.trailing, 18)
-                        .padding(.bottom, updateBottom(in: g.size))
-                        .frame(width: g.size.width, height: g.size.height, alignment: .bottomTrailing)
-                        .transition(.opacity.combined(with: .offset(y: 8)))
+                // Bottom right: messages, over the update box.
+                VStack(alignment: .trailing, spacing: 8) {
+                    ToastsView().inFocusScope(model.chrome)
+                    if let version = model.updateVersion, model.updateShown, model.panel == nil {
+                        UpdateCard(version: version).inFocusScope(model.chrome).chrome()
+                            .transition(.opacity.combined(with: .offset(y: 8)))
+                    }
                 }
+                .padding(.trailing, cornerRight(in: g.size))
+                .padding(.bottom, cornerBottom(in: g.size))
+                .frame(width: g.size.width, height: g.size.height, alignment: .bottomTrailing)
 
                 popovers(in: g.size)
                 contextMenu(in: g.size)
@@ -100,9 +102,14 @@ struct RootView: View {
         .foregroundStyle(tone.text)
     }
 
-    /// The update card's distance from the bottom: level with the dock, or above it when they'd meet.
-    private func updateBottom(in size: CGSize) -> CGFloat {
-        guard let dock = anchors["dock"], dock.maxX + 12 > size.width - 18 - UpdateCard.width else { return 18 }
+    /// Messages' and the update box's distance from the right: beside Recently deleted while it's open.
+    private func cornerRight(in size: CGSize) -> CGFloat {
+        model.panel == nil ? 18 : Drawer<EmptyView>.width(in: size) + 24
+    }
+
+    /// And from the bottom: level with the dock, or above it when they'd meet.
+    private func cornerBottom(in size: CGSize) -> CGFloat {
+        guard !model.home, let dock = anchors["dock"], dock.maxX + 12 > size.width - cornerRight(in: size) - UpdateCard.width else { return 18 }
         return size.height - dock.minY + 12
     }
 

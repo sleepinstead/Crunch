@@ -144,11 +144,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                         model.found(update: version, asked: true)
                     } else {
                         model.showMain()
-                        model.toast("You have the newest version of Crunch.")
+                        model.toast("Up to date")
                     }
                 case .failure(let e):
                     model.showMain()
-                    model.toast(e.message, error: true)
+                    model.toast(e.offline ? "You’re offline" : "Couldn’t check", error: true)
                 }
             }
         }
@@ -183,9 +183,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
                 DispatchQueue.main.async {
                     switch result {
                     case .success(let m):
-                        model.toast(m)
+                        model.toast(m.contains("skipped") ? "Imported, some skipped" : "Imported")
                         Task { await model.loadProjects(); if !model.home { model.cmd("reload") } }
-                    case .failure(let e): model.toast(e.message, error: true)
+                    case .failure: model.toast("Import failed", error: true)
                     }
                 }
             }

@@ -272,55 +272,76 @@ struct BrandMark: View {
 struct ToastsView: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
-        VStack(spacing: 6) {
-            if let v = model.updatedTo { WhatsNewToast(version: v).transition(.opacity.combined(with: .offset(y: 4))) }
+        VStack(alignment: .trailing, spacing: 8) {
+            if let v = model.updatedTo {
+                ToastPill(text: "Updated to \(v)", action: ("What’s new", model.showWhatsNew), onClose: model.closeWhatsNew)
+                    .transition(.opacity.combined(with: .offset(y: 4)))
+            }
             ForEach(model.toasts) { t in
-                HStack(spacing: 8) {
-                    if t.error { Circle().fill(Color.hex(0xF87171)).frame(width: 6, height: 6) }
-                    Text(t.text).fixedSize(horizontal: false, vertical: true)
-                }
-                .font(.jakarta(TypeSize.body, 500))
-                .foregroundStyle(model.tone.dark ? Color.hex(0x171717) : Color.hex(0xFAFAFA))
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .frame(maxWidth: 480)
-                .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(model.tone.dark ? Color.hex(0xF2F2F1) : Color.hex(0x171717)).elevation(.popup, dark: model.tone.dark))
-                .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 4)).combined(with: .scale(scale: 0.98)), removal: .opacity))
-                .accessibilityElement(children: .combine)
-                .accessibilityAddTraits(.updatesFrequently)
+                ToastPill(text: t.text, error: t.error) { model.closeToast(t.id) }
+                    .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 4)).combined(with: .scale(scale: 0.98)), removal: .opacity))
             }
         }
         .onHover { model.toastsHeld = $0 }
-        .chrome(!model.toasts.isEmpty || model.updatedTo != nil)
     }
 }
 
-/// After an update: what's new?
-private struct WhatsNewToast: View {
-    let version: String
-    @EnvironmentObject var model: AppModel
-    @State private var hover = false
+/// One message: what happened, maybe a button, and a cross.
+private struct ToastPill: View {
+    static let maxWidth: CGFloat = 320
+    let text: String
+    var error = false
+    var action: (label: String, run: () -> Void)?
+    let onClose: () -> Void
+    @Environment(\.tone) private var t
     var body: some View {
-        // Toasts are the interface's opposite: dark on light, light on dark.
-        let dark = model.tone.dark
-        let ink = dark ? Color.hex(0x171717) : Color.hex(0xFAFAFA)
-        HStack(spacing: 10) {
-            Text("Updated to Crunch \(version)").foregroundStyle(ink)
-            Button(action: model.showWhatsNew) {
-                Text("See what’s new").font(.jakarta(TypeSize.body, 600)).foregroundStyle(ink)
-                    .padding(.horizontal, 10).frame(height: 26)
-                    .background(RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(ink.opacity(hover ? 0.24 : 0.15)))
-                    .contentShape(Rectangle())
+        HStack(spacing: 8) {
+            if error { Circle().fill(t.danger).frame(width: 6, height: 6).accessibilityHidden(true) }
+            Text(text).lineLimit(1).foregroundStyle(t.text)
+            HStack(spacing: 2) {
+                if let action {
+                    Button(action: action.run) { Text(action.label).font(.jakarta(TypeSize.body, 600)).fixedSize().padding(.horizontal, 10).frame(height: 26) }
+                        .buttonStyle(ToastButton(filled: true))
+                        .padding(.leading, 4)
+                }
+                Button(action: onClose) { Icon("X", size: 14).frame(width: 26, height: 26) }
+                    .buttonStyle(ToastButton())
+                    .accessibilityLabel("Dismiss")
             }
-            .buttonStyle(Plain(radius: Metric.Radius.inner))
-            .onHover { hover = $0 }
-            Button(action: model.closeWhatsNew) { Icon("X", size: 14).foregroundStyle(ink.opacity(0.6)).frame(width: 22, height: 26).contentShape(Rectangle()) }
-                .buttonStyle(Plain(radius: Metric.Radius.inner))
-                .accessibilityLabel("Dismiss")
         }
         .font(.jakarta(TypeSize.body, 500))
-        .fixedSize()
         .padding(.leading, 14).padding(.trailing, 6).padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: Metric.Radius.popover).fill(dark ? Color.hex(0xF2F2F1) : Color.hex(0x171717)).elevation(.popup, dark: dark))
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.popover).fill(t.surface).elevation(.popup, t, radius: Metric.Radius.popover))
+        .chrome()
+        .frame(maxWidth: Self.maxWidth, alignment: .trailing)
         .accessibilityElement(children: .contain)
+    }
+}
+
+private struct ToastButton: PrimitiveButtonStyle {
+    var filled = false
+    func makeBody(configuration: Configuration) -> some View {
+        Button(configuration)
+            .buttonStyle(Look(filled: filled))
+            .focusItem(radius: Metric.Radius.inner, activate: configuration.trigger)
+    }
+    private struct Look: ButtonStyle {
+        let filled: Bool
+        func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, filled: filled) }
+    }
+    private struct Face: View {
+        let configuration: ButtonStyle.Configuration
+        let filled: Bool
+        @Environment(\.tone) private var t
+        @State private var hover = false
+        var body: some View {
+            let step = (filled ? 1 : 0) + (configuration.isPressed ? 2 : hover ? 1 : 0)
+            configuration.label
+                .foregroundStyle(filled || hover || configuration.isPressed ? t.text : t.text3)
+                .background(RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(t.text.opacity([0, 0.07, 0.12, 0.17][step])))
+                .contentShape(Rectangle())
+                .onHover { hover = $0 }
+                .animation(.easeOut(duration: 0.15), value: step)
+        }
     }
 }

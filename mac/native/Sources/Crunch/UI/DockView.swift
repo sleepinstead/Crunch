@@ -1,8 +1,7 @@
 import AppKit
 import SwiftUI
 
-// The dock: board tabs, new board, text tool, background, zoom,
-// Recently deleted and Settings.
+// The dock: add (text, sticky note), background, zoom and Recently deleted.
 
 /// The two board colours offered beside the colour picker: light and dark.
 let boardSwatches = ["#FFFFFF", "#191919"]
@@ -15,18 +14,12 @@ struct DockView: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
     @Environment(\.motion) private var motion
-    @State private var tabFrames: [String: CGRect] = [:]
-    @State private var dragId: String?
-    @State private var dropAt: (id: String, after: Bool)?
 
     var body: some View {
         if let active = model.active {
             HStack(spacing: 2) {
-                tabs(active: active)
-                IconButton(icon: "Plus", tip: "New project") { model.createBoard() }
-                Rectangle().fill(t.border).frame(width: 1, height: 18).padding(.horizontal, 4)
-                IconButton(icon: "Type", on: model.textTool, tip: "Text", tipKey: model.key("addText")) { model.cmd("textTool", ["on": !model.textTool]) }
-                IconButton(icon: "StickyNote", tip: "Sticky note", tipKey: model.key("addNote")) { model.cmd("addNote") }
+                IconButton(icon: "Plus", on: model.popover == "add" || model.textTool, tip: "Add") { model.popover = model.popover == "add" ? nil : "add" }
+                    .anchor("add")
                 bgButton(active)
                 zoomButton
                 IconButton(icon: "Archive", on: model.panel == "trash", tip: "Recently deleted") { model.toggle(panel: "trash") }.anchor("open:trash")
@@ -37,130 +30,6 @@ struct DockView: View {
             .chrome(!(model.interacting && model.settings.fadeDock))
             .opacity(model.interacting && model.settings.fadeDock ? 0.35 : 1)
             .animation(Ease.standard(0.2, motion: motion), value: model.interacting)
-        }
-    }
-
-    // MARK: Tabs
-
-    private func tabs(active: Project) -> some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 2) {
-                    ForEach(model.projects) { p in
-                        BoardTab(project: p, active: p.id == active.id, editing: model.renameId == p.id,
-                                 dragging: dragId == p.id, dropBefore: dropAt?.id == p.id && dropAt?.after == false,
-                                 dropAfter: dropAt?.id == p.id && dropAt?.after == true, press: tabPress(p))
-                            .id(p.id)
-                            .background(GeometryReader { g in Color.clear.preference(key: TabFramesKey.self, value: [p.id: g.frame(in: .named("tabs"))]) })
-                    }
-                }
-            }
-            .coordinateSpace(name: "tabs")
-            .onPreferenceChange(TabFramesKey.self) { tabFrames = $0 }
-            .frame(maxWidth: min(760, (model.window?.frame.width ?? 1280) * 0.62))
-            .fixedSize(horizontal: true, vertical: false)
-            .onChange(of: model.activeId) { id in if let id { withAnimation { proxy.scrollTo(id) } } }
-        }
-    }
-
-    /// A tab: click opens the board, two clicks rename it, a drag reorders, right-click opens its menu.
-    private func tabPress(_ p: Project) -> PressArea {
-        PressArea(
-            onClick: { count, _ in
-                guard model.renameId != p.id else { return }
-                if count >= 2 { model.renameId = p.id } else { model.select(board: p.id) }
-            },
-            onDrag: { local in
-                guard model.renameId != p.id, let me = tabFrames[p.id] else { return }
-                dragId = p.id
-                let x = me.minX + local.x
-                if let (id, f) = tabFrames.first(where: { $0.value.minX <= x && x <= $0.value.maxX }), id != p.id {
-                    dropAt = (id, x > f.midX)
-                } else { dropAt = nil }
-            },
-            onDragEnd: {
-                if let d = dragId, let at = dropAt {
-                    var ids = model.projects.map(\.id).filter { $0 != d }
-                    let i = (ids.firstIndex(of: at.id) ?? 0) + (at.after ? 1 : 0)
-                    ids.insert(d, at: min(i, ids.count))
-                    model.reorder(ids)
-                }
-                dragId = nil
-                dropAt = nil
-            },
-            onMenu: { pt in
-                model.popover = nil
-                model.menu = ContextMenuState(point: pt, world: .zero, kind: "tab", projectId: p.id)
-            })
-    }
-
-    private struct TabFramesKey: PreferenceKey {
-        static var defaultValue: [String: CGRect] = [:]
-        static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { _, n in n } }
-    }
-
-    private struct BoardTab: View {
-        let project: Project
-        let active: Bool, editing: Bool, dragging: Bool, dropBefore: Bool, dropAfter: Bool
-        let press: PressArea
-        @EnvironmentObject var model: AppModel
-        @Environment(\.tone) private var t
-        @State private var hover = false
-        private let tipId = UUID()
-
-        var body: some View {
-            Group {
-                if editing {
-                    InlineField(text: project.name, font: Fonts.jakarta(size: 13, weight: 600), minWidth: 24, maxWidth: 220, color: NSColor(t.text)) { v in
-                        model.renameId = nil
-                        if let v, !v.trimmingCharacters(in: .whitespaces).isEmpty, v.trimmingCharacters(in: .whitespaces) != project.name {
-                            model.save(board: project.id, ["name": String(v.trimmingCharacters(in: .whitespaces).prefix(120))])
-                        }
-                    }
-                } else {
-                    Text(project.name).lineLimit(1).truncationMode(.tail).frame(maxWidth: 180).allowsHitTesting(false)
-                }
-            }
-            .font(.jakarta(TypeSize.body, active ? 600 : 500))
-            .foregroundStyle(active || hover ? t.text : t.text2)
-            .padding(.horizontal, 11)
-            .frame(height: Metric.icon)
-            // Clicks, drags and right-clicks go to the press area (set by the dock, with hover here).
-            .background(ZStack {
-                RoundedRectangle(cornerRadius: Metric.Radius.icon)
-                    .fill(active ? t.surfaceSunk : hover ? t.surfaceHover : .clear)
-                    .overlay(RoundedRectangle(cornerRadius: Metric.Radius.icon).strokeBorder(active ? t.border : .clear, lineWidth: 1))
-                    .allowsHitTesting(false)
-                pressArea
-            })
-            .overlay(alignment: .leading) { if dropBefore { Capsule().fill(t.accent).frame(width: 2).padding(.vertical, 6).offset(x: -2) } }
-            .overlay(alignment: .trailing) { if dropAfter { Capsule().fill(t.accent).frame(width: 2).padding(.vertical, 6).offset(x: 2) } }
-            .opacity(dragging ? 0.4 : 1)
-            .animation(.easeOut(duration: 0.12), value: hover)
-            // Keyboard: ← → move along the tabs, Return opens one, F2 renames the open board.
-            .focusItem("tab-\(project.id)", label: project.name, group: "tabs", selected: active, radius: Metric.Radius.icon, ring: !editing,
-                       activate: { model.select(board: project.id) },
-                       onKey: { e in
-                           guard e.keyCode == 120 else { return false }  // F2: rename this board
-                           model.renameId = project.id
-                           return true
-                       })
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(project.name)
-            .accessibilityAddTraits(active ? [.isButton, .isSelected] : .isButton)
-            .accessibilityAction { model.select(board: project.id) }
-            .accessibilityAction(named: "Rename") { model.renameId = project.id }
-            .onDisappear { Tips.shared.leave(tipId) }
-        }
-
-        private var pressArea: PressArea {
-            var p = press
-            let name = project.name, id = tipId, editing = editing
-            p.onHover = { on, rect in
-                hover = on
-                if on && !editing { Tips.shared.enter(id, label: name, key: nil, rect: rect) } else { Tips.shared.leave(id) }
-            }
-            return p
         }
     }
 
@@ -233,6 +102,17 @@ struct BackgroundPopover: View {
             .focusScope("background")
             .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
         }
+    }
+}
+
+/// What + adds.
+struct AddMenu: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        MenuList(entries: [
+            MenuEntry(label: "Text", icon: "Type", shortcut: model.key("addText")) { model.cmd("textTool", ["on": true]) },
+            MenuEntry(label: "Sticky note", icon: "StickyNote", shortcut: model.key("addNote")) { model.cmd("addNote") },
+        ], onClose: { model.popover = nil }, minWidth: 180)
     }
 }
 

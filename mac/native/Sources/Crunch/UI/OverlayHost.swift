@@ -105,10 +105,9 @@ final class Tips: ObservableObject {
     private var owner: UUID?
 
     func enter(_ id: UUID, label: String, key: String?, rect: CGRect) {
-        pending?.cancel()
+        hide()
         owner = id
-        tip = nil
-        let delay = Date() < warmUntil ? 0 : 0.8
+        let delay = Date() < warmUntil ? 0 : 1.0
         let work = DispatchWorkItem { [weak self] in
             guard let self, self.owner == id else { return }
             self.tip = Tip(label: label, key: key, rect: rect)
@@ -122,9 +121,16 @@ final class Tips: ObservableObject {
         hide()
     }
 
+    /// A control was clicked: the next tooltip waits its full time again.
+    func pressed() {
+        hide()
+        warmUntil = .distantPast
+    }
+
     func hide() {
         pending?.cancel()
-        if tip != nil || owner != nil { warmUntil = Date().addingTimeInterval(0.5) }
+        // Only after one was really shown: passing over controls shows nothing.
+        if tip != nil { warmUntil = Date().addingTimeInterval(0.3) }
         owner = nil
         tip = nil
     }
@@ -143,7 +149,7 @@ private struct TooltipModifier: ViewModifier {
                 guard let label else { return }
                 if inside { Tips.shared.enter(id, label: label, key: key, rect: frame) } else { Tips.shared.leave(id) }
             }
-            .simultaneousGesture(TapGesture().onEnded { Tips.shared.hide() })
+            .simultaneousGesture(TapGesture().onEnded { Tips.shared.pressed() })
             .onDisappear { Tips.shared.leave(id) }
     }
 }

@@ -13,7 +13,7 @@ import SwiftUI
 // - The focus ring shows only for keyboard focus ("focus-visible"); a click hides it.
 // - Escape is the scope's to handle first, then the app's (UI/Keys.swift `escape`).
 //
-// Controls register themselves: every button styled with BtnStyle, KeyButtonStyle or Plain, and
+// Controls register themselves: every button styled with BtnStyle, ChipStyle or Plain, and
 // any view with `.focusItem(…)`, joins the nearest scope in the environment.
 
 @MainActor

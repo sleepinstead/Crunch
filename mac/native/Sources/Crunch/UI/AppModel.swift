@@ -61,7 +61,7 @@ final class AppModel: ObservableObject {
     private var updatePoll: Timer?
     private var updateTimer: Timer?
     @Published var menu: ContextMenuState?
-    @Published var popover: String?  // background | zoom
+    @Published var popover: String?  // add | background | zoom
     @Published var trashConfirm: TrashConfirm? { didSet { if trashConfirm != nil { modalOpened() } } }
     /// The pointer is on the toasts.
     var toastsHeld = false

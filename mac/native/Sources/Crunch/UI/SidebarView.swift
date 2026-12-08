@@ -27,11 +27,13 @@ struct SidebarView: View {
 
     var body: some View {
         panel
+            .movesAsOne()
             .frame(width: min(280, size.width - 24), height: max(0, size.height - 24))
-            .offset(x: model.sidebarOpen ? 12 : -min(280, size.width - 24) - 24, y: Self.top)
-            // A spring, as in Dia: quick off the edge, easing into place without a bounce, and it can
-            // turn round mid-way at the speed it has.
-            .animation(motion == 0 ? nil : model.sidebarOpen ? .spring(response: 0.4 * motion, dampingFraction: 0.88) : .spring(response: 0.36 * motion, dampingFraction: 1), value: model.sidebarOpen)
+            // It comes and goes as Recently deleted does.
+            .offset(x: model.sidebarOpen || motion == 0 ? 12 : -min(280, size.width - 24) - 24, y: Self.top)
+            .opacity(model.sidebarOpen ? 1 : 0)
+            .animation(Ease.drawer(model.sidebarOpen, motion: motion), value: model.sidebarOpen)
+            .allowsHitTesting(model.sidebarOpen)
             .frame(width: size.width, height: size.height, alignment: .topLeading)
     }
 
@@ -54,8 +56,7 @@ struct SidebarView: View {
                 } label: {
                     SidebarGlyph().frame(width: 17, height: 13.4).frame(width: Metric.small, height: Metric.small)
                 }
-                .buttonStyle(ChipStyle(label: "Hide sidebar", tipKey: model.key("toggleSidebar")))
-                .tooltip("Hide sidebar", key: model.key("toggleSidebar"))
+                .buttonStyle(ChipStyle(still: true))
                 .accessibilityLabel("Hide sidebar")
             }
             .padding(.horizontal, 8)
@@ -105,6 +106,13 @@ struct SidebarView: View {
         .accessibilityHidden(!model.sidebarOpen)
         // Where it is, for hover peeking (UI/SidebarPeek.swift).
         .anchor("sidebar:panel")
+    }
+}
+
+private extension View {
+    /// Everything inside follows this view's own movement, whatever animations it has itself.
+    @ViewBuilder func movesAsOne() -> some View {
+        if #available(macOS 14, *) { geometryGroup() } else { self }
     }
 }
 

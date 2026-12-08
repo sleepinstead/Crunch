@@ -13,7 +13,6 @@ struct AppSettings: Equatable {
     var newColor = "#FFFFFF"
     var snapping = true
     var snapSpacing = true
-    var showSizeLabel = true
     var pasteAt = "cursor"         // cursor | center
     var preferOriginal = true
     var textSize = "medium"        // small | medium | large
@@ -53,7 +52,6 @@ struct AppSettings: Equatable {
         if let c = raw["newColor"] as? String, c.range(of: "^#[0-9a-fA-F]{6}$", options: .regularExpression) != nil { newColor = c }
         snapping = bool("snapping", d.snapping)
         snapSpacing = bool("snapSpacing", d.snapSpacing)
-        showSizeLabel = bool("showSizeLabel", d.showSizeLabel)
         pasteAt = oneOf("pasteAt", ["cursor", "center"], d.pasteAt)
         preferOriginal = bool("preferOriginal", d.preferOriginal)
         textSize = oneOf("textSize", ["small", "medium", "large"], d.textSize)
@@ -75,7 +73,6 @@ struct AppSettings: Equatable {
         c.wheel = wheel
         c.snapping = snapping
         c.snapSpacing = snapSpacing
-        c.showSizeLabel = showSizeLabel
         c.gapPx = Self.gapPx[imageGap] ?? 20
         c.sizeScale = Self.sizeScale[imageSize] ?? 1
         c.textSizePx = Self.textSizePx[textSize] ?? 24

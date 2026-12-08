@@ -6,103 +6,11 @@ import SwiftUI
 /// One disabled look for every control.
 enum Disabled { static let opacity = 0.4 }
 
-// MARK: 3D key
-
-enum KeyLook { case light, dark, auto }
-
-/// A pressable keycap: a face sitting on an edge. Hover lifts it a point; pressing sinks it onto
-/// its edge (fast down, springy release).
-struct KeyButtonStyle: PrimitiveButtonStyle {
-    var look: KeyLook = .light
-    var depth: CGFloat = 3
-    var height: CGFloat = 32
-    var padX: CGFloat = 12
-    var radius: CGFloat = 8
-
-    func makeBody(configuration: Configuration) -> some View {
-        Button(configuration)
-            .buttonStyle(KeyFace(look: look, depth: depth, height: height, padX: padX, radius: radius))
-            .focusItem(radius: radius, activate: configuration.trigger)
-    }
-}
-
-private struct KeyFace: ButtonStyle {
-    let look: KeyLook, depth: CGFloat, height: CGFloat, padX: CGFloat, radius: CGFloat
-    var fontSize: CGFloat = TypeSize.body
-    @Environment(\.tone) private var tone
-    @Environment(\.isEnabled) private var enabled
-
-    func makeBody(configuration: Configuration) -> some View {
-        KeyBody(configuration: configuration, look: look, depth: depth, height: height, padX: padX, radius: radius, fontSize: fontSize, tone: tone, enabled: enabled)
-    }
-
-    private struct KeyBody: View {
-        let configuration: Configuration
-        let look: KeyLook, depth: CGFloat, height: CGFloat, padX: CGFloat, radius: CGFloat
-        let fontSize: CGFloat
-        let tone: Tone
-        let enabled: Bool
-        @State private var hover = false
-
-        var body: some View {
-            let darkKey = look == .dark || (look == .auto && !tone.dark)
-            let face = darkKey ? [Color.hex(0x3B3B39), .hex(0x262624)] : (look == .auto && tone.dark ? [.hex(0xFFFFFF), .hex(0xE9E9E6)] : [.hex(0xFFFFFF), .hex(0xF3F3F1)])
-            let ink: Color = darkKey ? .white : .hex(0x191919)
-            let light: Color = darkKey ? .white.opacity(0.16) : (look == .auto && tone.dark ? .white : .white.opacity(0.95))
-            let ring: Color = darkKey ? .black.opacity(0.35) : (look == .auto && tone.dark ? .white.opacity(0.08) : .hex(0x0F0F0F, 0.1))
-            let edge: Color = darkKey ? .hex(0x141413) : (look == .auto && tone.dark ? .hex(0xA3A39E) : .hex(0xD4D4D0))
-            let drop: Color = darkKey ? .hex(0x0F0F0F, 0.45) : (look == .auto && tone.dark ? .black.opacity(0.7) : .hex(0x0F0F0F, 0.26))
-            let pressed = configuration.isPressed && enabled
-            let raised = hover && !pressed && enabled
-            // Unavailable (a download running): the key sits pressed in, flat, until it can be used again.
-            let sunk = pressed || !enabled
-            let edgeH: CGFloat = sunk ? 0 : depth + (raised ? 1 : 0)
-            let shape = RoundedRectangle(cornerRadius: radius, style: .circular)
-            configuration.label
-                .font(.jakarta(fontSize, 500))
-                .lineLimit(1)
-                .fixedSize()
-                .foregroundStyle(ink.opacity(enabled ? 1 : 0.45))
-                .padding(.horizontal, padX)
-                .frame(height: height)
-                .background(
-                    // The website's key (key3d.css), layer for layer:
-                    //   0 d*3 d*6 -d*2.5 drop  · a soft shadow, pulled in by its negative spread
-                    //   0 d 0 edge             · the edge under the face
-                    //   0 0 0 1px ring         · a hairline just outside the face
-                    //   inset 0 1px 0 light    · a highlight along the top
-                    // Hover raises the face 1 pt (edge and shadow grow); pressed sinks it onto its edge.
-                    ZStack {
-                        let lift: CGFloat = raised ? 4 : 3
-                        let spread = depth * 2.5
-                        Group {
-                            if sunk {
-                                shape.inset(by: 3).fill(drop).blur(radius: 3).offset(y: 2)
-                            } else {
-                                shape.inset(by: spread).fill(drop).blur(radius: depth * lift).offset(y: depth * lift)
-                            }
-                        }
-                        .allowsHitTesting(false)
-                        shape.fill(edge).offset(y: edgeH)
-                        shape.inset(by: -1).fill(ring)
-                        shape.fill(LinearGradient(colors: face, startPoint: .top, endPoint: .bottom))
-                        shape.stroke(light, lineWidth: 1).mask(VStack(spacing: 0) { Rectangle().frame(height: 1.5); Spacer() }).padding(0.5)
-                    }
-                )
-                .offset(y: sunk ? depth : (raised ? -1 : 0))
-                .animation(sunk ? Ease.keyPress : Ease.keyRelease, value: sunk)
-                .animation(Ease.keyRelease, value: raised)
-                .onHover { hover = $0 }
-                .contentShape(shape)
-        }
-    }
-}
-
 // MARK: Buttons
 
-/// primary: dark fill. secondary: raised surface. danger: red fill. ghost: text only (Skip,
-/// Cancel-like). ghostDanger: red text only (Empty). outline: a hairline ring (Previous).
-enum BtnKind { case primary, secondary, danger, ghost, ghostDanger, outline }
+/// primary: accent fill. secondary: gray fill. danger: red fill. ghost: text only (Skip,
+/// Cancel-like). ghostDanger: red text only (Empty).
+enum BtnKind { case primary, secondary, danger, ghost, ghostDanger }
 
 /// The one button: every text button in the app.
 struct BtnStyle: PrimitiveButtonStyle {
@@ -113,22 +21,10 @@ struct BtnStyle: PrimitiveButtonStyle {
     /// A fixed keyboard-focus id, for views that react to it (FocusWithin).
     var focusId: String?
 
-    @Environment(\.tone) private var t
-
     func makeBody(configuration: Configuration) -> some View {
-        Group {
-            // Primary and secondary are the website's keys (key3d.css): dark and light.
-            if kind == .primary || kind == .secondary {
-                let look: KeyLook = kind == .primary ? .auto : (t.dark ? .auto : .light)
-                Button(configuration).buttonStyle(KeyFace(look: look, depth: small ? 2 : 3,
-                                                          height: large ? Metric.large : small ? Metric.small : Metric.control,
-                                                          padX: large ? 14 : small ? 10 : 12, radius: large ? Metric.Radius.group : Metric.Radius.field,
-                                                          fontSize: small ? TypeSize.caption : TypeSize.body))
-            } else {
-                Button(configuration).buttonStyle(BtnLook(kind: kind, small: small, large: large))
-            }
-        }
-        .focusItem(focusId, radius: large ? 10 : 8, activate: configuration.trigger)
+        Button(configuration)
+            .buttonStyle(BtnLook(kind: kind, small: small, large: large))
+            .focusItem(focusId, radius: large ? 10 : 8, activate: configuration.trigger)
     }
 }
 
@@ -157,17 +53,15 @@ private struct BtnLook: ButtonStyle {
             Group {
                 switch kind {
                 case .primary:
-                    label.foregroundStyle(t.primaryText).background(shape.fill(t.primary)).opacity(on ? 0.88 : 1)
+                    label.foregroundStyle(t.accentText).background(shape.fill(t.accent)).opacity(on ? 0.88 : 1)
                 case .danger:
                     label.foregroundStyle(.white).background(shape.fill(t.danger)).opacity(on ? 0.9 : 1)
                 case .secondary:
-                    label.foregroundStyle(t.text).background(shape.fill(on ? t.surfaceHover : t.surface).raisedShadow(t, radius: r))
+                    label.foregroundStyle(t.text).background(shape.fill(on ? t.borderStrong : t.border))
                 case .ghost:
                     label.foregroundStyle(on ? t.text : t.text2).background(shape.fill(on ? t.surfaceHover : .clear))
                 case .ghostDanger:
                     label.foregroundStyle(t.danger).background(shape.fill(on ? t.surfaceHover : .clear))
-                case .outline:
-                    label.foregroundStyle(t.text).background(shape.fill(on ? t.surfaceHover : .clear)).insetRing(t.borderStrong, radius: r)
                 }
             }
             .opacity(enabled ? 1 : Disabled.opacity)
@@ -184,6 +78,8 @@ private struct BtnLook: ButtonStyle {
 /// a fill on hover or while on.
 struct ChipStyle: PrimitiveButtonStyle {
     var on = false
+    /// No fade on hover: on something that slides, the fade would drag the button behind it.
+    var still = false
     /// Its name (a tooltip when focused from the keyboard).
     var label: String?
     var tipKey: String?
@@ -191,17 +87,17 @@ struct ChipStyle: PrimitiveButtonStyle {
     var danger = false
     func makeBody(configuration: Configuration) -> some View {
         Button(configuration)
-            .buttonStyle(ChipLook(on: on, danger: danger))
+            .buttonStyle(ChipLook(on: on, danger: danger, still: still))
             .focusItem(label: label, tipKey: tipKey, radius: Metric.Radius.icon, activate: configuration.trigger)
     }
 }
 
 private struct ChipLook: ButtonStyle {
-    let on: Bool, danger: Bool
-    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, on: on, danger: danger) }
+    let on: Bool, danger: Bool, still: Bool
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, on: on, danger: danger, still: still) }
     private struct Face: View {
         let configuration: Configuration
-        let on: Bool, danger: Bool
+        let on: Bool, danger: Bool, still: Bool
         @Environment(\.tone) private var t
         @Environment(\.isEnabled) private var enabled
         @State private var hover = false
@@ -213,7 +109,7 @@ private struct ChipLook: ButtonStyle {
                 .contentShape(Rectangle())
                 .opacity(enabled ? 1 : Disabled.opacity)
                 .onHover { hover = $0 }
-                .animation(.easeOut(duration: 0.12), value: hover)
+                .animation(still ? nil : .easeOut(duration: 0.12), value: hover)
         }
     }
 }

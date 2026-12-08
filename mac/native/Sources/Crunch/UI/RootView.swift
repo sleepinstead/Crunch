@@ -80,37 +80,57 @@ struct RootView: View {
 
     // MARK: Popovers over the dock
 
-    @ViewBuilder private func popovers(in size: CGSize) -> some View {
-        if let which = model.popover, let a = anchors[which] {
-            dismissLayer { model.popover = nil; FillCenter.shared.close() }
-            Group {
-                if which == "background" { BackgroundPopover() } else { ZoomMenu() }
+    private func popovers(in size: CGSize) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let which = model.popover, let a = anchors[which] {
+                dismissLayer { model.popover = nil; FillCenter.shared.close() }
+                Group {
+                    switch which {
+                    case "add": AddMenu()
+                    case "background": BackgroundPopover()
+                    default: ZoomMenu()
+                    }
+                }
+                .chrome()
+                .layoutPlaced(ClampedAt(point: CGPoint(x: a.midX, y: a.minY), above: true), size: size)
+                .id(which)
+                .transition(popup(from: CGPoint(x: a.midX, y: a.minY), in: size))
             }
-            .chrome()
-            .transition(.opacity.combined(with: .offset(y: 4)).combined(with: .scale(scale: 0.98)))
-            .layoutPlaced(ClampedAt(point: CGPoint(x: a.midX, y: a.minY), above: true), size: size)
         }
+        .animation(Ease.popup(model.popover != nil, motion: model.motion), value: model.popover)
+    }
+
+    /// A popup grows out of the point it belongs to as it fades in. (On the view that fills the
+    /// window: a transition inside the placing layout never runs.)
+    private func popup(from p: CGPoint, in size: CGSize) -> AnyTransition {
+        if model.motion == 0 { return .opacity }
+        return .opacity.combined(with: .scale(scale: 0.92, anchor: UnitPoint(x: p.x / max(1, size.width), y: p.y / max(1, size.height))))
     }
 
     // MARK: Right-click menus
 
-    @ViewBuilder private func contextMenu(in size: CGSize) -> some View {
-        if let m = model.menu {
-            dismissLayer { model.menu = nil }
-            MenuList(entries: Menus.entries(for: m, model: model), onClose: { model.menu = nil })
-                .chrome()
-                .transition(.opacity.combined(with: .scale(scale: 0.94, anchor: .topLeading)))
-                .layoutPlaced(m.kind == "tab"
-                    // A board's menu opens above the dock, at the pointer's x.
-                    ? ClampedAt(point: CGPoint(x: m.point.x, y: anchors["dock"]?.minY ?? m.point.y - 24), above: true)
-                    : ClampedAt(point: m.point), size: size)
+    private func contextMenu(in size: CGSize) -> some View {
+        ZStack(alignment: .topLeading) {
+            if let m = model.menu {
+                dismissLayer { model.menu = nil }
+                MenuList(entries: Menus.entries(for: m, model: model), onClose: { model.menu = nil })
+                    .chrome()
+                    .layoutPlaced(m.kind == "tab"
+                        // A board's menu opens above the dock, at the pointer's x.
+                        ? ClampedAt(point: CGPoint(x: m.point.x, y: anchors["dock"]?.minY ?? m.point.y - 24), above: true)
+                        : ClampedAt(point: m.point), size: size)
+                    .transition(popup(from: m.point, in: size))
+            }
         }
+        .animation(Ease.popup(model.menu != nil, motion: model.motion), value: model.menu == nil)
     }
 
     /// Clicking outside a popover or menu closes it (and the click stops there).
     private func dismissLayer(_ close: @escaping () -> Void) -> some View {
         Color.black.opacity(0.0001).ignoresSafeArea().onTapGesture(perform: close).chrome()
             .simultaneousGesture(DragGesture(minimumDistance: 0).onEnded { _ in close() })
+            // Gone at once, so the next click isn't caught while the popup fades.
+            .transition(.identity)
     }
 
     // MARK: Dialogs
@@ -161,16 +181,15 @@ struct EmptyState: View {
                     .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 20)
                     .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(t.surface))
                     .overlay(RoundedRectangle(cornerRadius: Metric.Radius.sm).strokeBorder(t.borderStrong, lineWidth: 1))
-                    .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(t.borderStrong).offset(y: 1))
                     .padding(.horizontal, 3)
                 Text(", or drop files anywhere.")
             }
             .font(.jakarta(TypeSize.body, 400)).foregroundStyle(t.text2).padding(.top, 6)
             HStack(spacing: 8) {
                 Button { model.chooseUpload(at: .center) } label: { Label { Text("Upload") } icon: { Icon("Upload", size: 14) } }
-                    .buttonStyle(KeyButtonStyle(look: .light, height: 36, padX: 14, radius: 10))
+                    .buttonStyle(BtnStyle(kind: .secondary, large: true))
                 Button { model.urlDialog = .center } label: { Label { Text("From URL") } icon: { Icon("Link2", size: 14) } }
-                    .buttonStyle(KeyButtonStyle(look: .light, height: 36, padX: 14, radius: 10))
+                    .buttonStyle(BtnStyle(kind: .secondary, large: true))
             }
             .labelStyle(TightLabel())
             .padding(.top, 16)

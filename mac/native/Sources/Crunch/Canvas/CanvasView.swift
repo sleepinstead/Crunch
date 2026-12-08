@@ -335,8 +335,6 @@ final class CanvasView: NSView {
         overlay.setHover(hovered.flatMap { editor?.itemId == $0.id ? nil : $0 }, view: view, radius: settings.imageRadius)
         overlay.setMarquee(marquee, view: view)
         overlay.setSnap(gesture?.snap, view: view)
-        let showSize = settings.showSizeLabel && !sel.isEmpty && marquee == nil && editor == nil
-        overlay.setSize(showSize ? sel : nil, view: view)
         overlay.setAngle(gesture?.kind == .rotate ? gesture?.angle : nil, at: gesture?.screen ?? .zero)
         overlay.setDropRing(dragOver)
         CATransaction.commit()

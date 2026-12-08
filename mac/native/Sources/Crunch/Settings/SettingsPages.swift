@@ -391,7 +391,6 @@ struct CanvasPage: View {
                 .disabled(!model.settings.snapping)
             }
             Section("Working") {
-                Check(label: SettingsLabel("Show size while selected", nil, "viewfinder", .blue), value: model.bind(\.showSizeLabel, "showSizeLabel"))
                 Choice(label: SettingsLabel("Scroll wheel", "Pinch always zooms.", "computermouse.fill", .gray),
                        value: model.bind(\.wheel, "wheel"), options: [("pan", "Pans"), ("zoom", "Zooms")])
                 Choice(label: SettingsLabel("New text size", nil, "textformat.size", .orange),

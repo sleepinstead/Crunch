@@ -30,7 +30,6 @@ struct CanvasSettings: Equatable {
     var wheel = "pan"
     var snapping = true
     var snapSpacing = true
-    var showSizeLabel = true
     var gapPx = 20.0
     var sizeScale = 1.0
     var textSizePx = 24.0

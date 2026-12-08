@@ -332,6 +332,7 @@ struct FillRow: View {
 struct FillPopupView: View {
     @ObservedObject var fills = FillCenter.shared
     @Environment(\.tone) private var t
+    @Environment(\.motion) private var motion
 
     var body: some View {
         GeometryReader { g in
@@ -379,8 +380,10 @@ struct FillPopupView: View {
                 .focusScope("color")
                 .chrome()
                 .modifier(TopClamp(left: left, width: w, top: p.anchor.minY - 12, area: area))
+                .transition(.opacity)
             }
         }
+        .animation(Ease.popup(fills.popup != nil, motion: motion), value: fills.popup?.id)
     }
 }
 

@@ -27,8 +27,7 @@ struct Drawer<Content: View>: View {
             .background(RoundedRectangle(cornerRadius: Metric.Radius.panel).fill(t.surface).popShadow(t, radius: Metric.Radius.panel))
             .offset(x: shown || motion == 0 ? 0 : w + 28)
             .opacity(shown ? 1 : 0)
-            .animation(shown ? (motion == 0 ? .linear(duration: 0.12) : .timingCurve(0.32, 0.72, 0, 1, duration: 0.3 * motion))
-                             : (motion == 0 ? .linear(duration: 0.12) : .timingCurve(0.4, 0, 1, 1, duration: 0.12 * motion)), value: shown)
+            .animation(Ease.drawer(shown, motion: motion), value: shown)
             .chrome(shown)
             .allowsHitTesting(shown)
             .accessibilityElement(children: .contain)
@@ -133,7 +132,7 @@ struct TrashPanel: View {
             Drawer(name: "Recently deleted", shown: model.panel == "trash", size: size, minHeight: 240,
                    onEscape: { if selected.isEmpty { model.panel = nil } else { selected = [] } },
                    keys: keys) {
-                DrawerHeader(title: "Recently deleted", sub: "Click to select; ⌘ or ⇧ to select more.") { model.panel = nil }
+                DrawerHeader(title: "Recently deleted", sub: "Click items to select them.") { model.panel = nil }
                 ScrollView {
                     Group {
                         if failed {
@@ -201,18 +200,14 @@ struct TrashPanel: View {
                   onDelete: { model.trashConfirm = TrashConfirm(ids: [it.id], before: nil, count: 1) })
     }
 
-    /// Finder's rules: a click selects one, ⌘ adds or removes, ⇧ selects the range from the last click.
+    /// A click selects or deselects; ⇧ also selects the range from the last click.
     private func click(_ id: String, _ mods: NSEvent.ModifierFlags) {
         guard let items else { return }
         if mods.contains(.shift), let a = anchor, let i = items.firstIndex(where: { $0.id == a }), let j = items.firstIndex(where: { $0.id == id }) {
             selected.formUnion(items[min(i, j)...max(i, j)].map(\.id))
             return
         }
-        if mods.contains(.command) {
-            if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
-        } else {
-            selected = [id]
-        }
+        if selected.contains(id) { selected.remove(id) } else { selected.insert(id) }
         anchor = id
     }
 

@@ -6,7 +6,7 @@ import SwiftUI
 struct Tone: Equatable {
     let dark: Bool
     let surface, surfaceSunk, surfaceHover, border, borderStrong: Color
-    let text, text2, text3, primary, primaryText, danger: Color
+    let text, text2, text3, danger: Color
     private(set) var accent, accentSoft: Color
     /// Marks and text on the accent.
     private(set) var accentText = Color.white
@@ -16,7 +16,6 @@ struct Tone: Equatable {
         surface: .hex(0xFFFFFF), surfaceSunk: .hex(0xF4F4F3), surfaceHover: .hex(0xF0F0EF),
         border: .hex(0xE9E9E7), borderStrong: .hex(0xDCDCD9),
         text: .hex(0x191919), text2: .hex(0x5F5F5C), text3: .hex(0x767672),
-        primary: .hex(0x171717), primaryText: .hex(0xFFFFFF),
         danger: .hex(0xDC2626), accent: .hex(0x2383E2), accentSoft: .hex(0x2383E2, 0.08))
 
     static let dark = Tone(
@@ -24,7 +23,6 @@ struct Tone: Equatable {
         surface: .hex(0x232322), surfaceSunk: .hex(0x1A1A19), surfaceHover: .hex(0x2E2E2D),
         border: .hex(0x363634), borderStrong: .hex(0x454543),
         text: .hex(0xEDEDEC), text2: .hex(0xB4B4B0), text3: .hex(0x9A9A96),
-        primary: .hex(0xF2F2F1), primaryText: .hex(0x161616),
         danger: .hex(0xF87171), accent: .hex(0x4A9FF0), accentSoft: .hex(0x4A9FF0, 0.14))
 
     /// The tone with the chosen accent colour ("" is Crunch blue).
@@ -64,13 +62,21 @@ extension Font {
     }
 }
 
-/// The interface's easing (`--ease`) and the 3D key's spring.
+/// The interface's easing (`--ease`).
 enum Ease {
     static func standard(_ d: Double, motion: Double) -> Animation? {
         motion == 0 ? nil : .timingCurve(0.2, 0.8, 0.2, 1, duration: d * motion)
     }
-    static let keyRelease = Animation.timingCurve(0.34, 1.5, 0.64, 1, duration: 0.32)
-    static let keyPress = Animation.timingCurve(0.3, 0, 0.6, 1, duration: 0.07)
+    /// The sidebar and drawers: gliding in, quickly out. Reduced motion only fades.
+    static func drawer(_ shown: Bool, motion: Double) -> Animation {
+        if motion == 0 { return .linear(duration: 0.12) }
+        return shown ? .timingCurve(0.32, 0.72, 0, 1, duration: 0.3 * motion) : .timingCurve(0.4, 0, 1, 1, duration: 0.12 * motion)
+    }
+    /// Popups and menus: the same, a little quicker.
+    static func popup(_ shown: Bool, motion: Double) -> Animation {
+        if motion == 0 { return .linear(duration: 0.12) }
+        return shown ? .timingCurve(0.32, 0.72, 0, 1, duration: 0.24 * motion) : .timingCurve(0.4, 0, 1, 1, duration: 0.12 * motion)
+    }
 }
 
 /// Box shadows from the CSS, as stacked SwiftUI shadows. A 0 0 0 1px "ring" is a stroke overlay.
@@ -97,7 +103,7 @@ extension View {
             ? [CSSShadow(y: 4, blur: 14, color: .black.opacity(0.28))]
             : [CSSShadow(y: 1, blur: 2, color: .hex(0x0F0F0F, 0.03)), CSSShadow(y: 4, blur: 14, color: .hex(0x0F0F0F, 0.06))]))
     }
-    /// --shadow-raised (selected segments, secondary buttons).
+    /// --shadow-raised (selected segments).
     func raisedShadow(_ t: Tone, radius: CGFloat) -> some View {
         modifier(Shadows(radius: radius, ring: t.dark ? .white.opacity(0.08) : .hex(0x0F0F0F, 0.08),
                          layers: [CSSShadow(y: 1, blur: 2, color: t.dark ? .black.opacity(0.3) : .hex(0x0F0F0F, 0.06))]))

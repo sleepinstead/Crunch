@@ -49,14 +49,12 @@ struct NoteBar: View {
             Button { open("color") } label: {
                 dot(same { $0.note?.color ?? "yellow" }).frame(width: Metric.icon, height: Metric.icon)
             }
-            .buttonStyle(ChipStyle(on: model.noteMenu == "color", label: "Note color"))
-            .tooltip("Note color")
+            .buttonStyle(ChipStyle(on: model.noteMenu == "color"))
             .accessibilityLabel("Note color")
             Button { open("text") } label: {
                 Text("Aa").font(.jakarta(TypeSize.emphasis, 600)).frame(width: Metric.icon, height: Metric.icon)
             }
-            .buttonStyle(ChipStyle(on: model.noteMenu == "text", label: "Text style"))
-            .tooltip("Text style")
+            .buttonStyle(ChipStyle(on: model.noteMenu == "text"))
             .accessibilityLabel("Text style")
         }
         .modifier(Card(t: t, padding: 4))
@@ -159,9 +157,8 @@ private struct NoteSwatch<Dot: View>: View {
                 .frame(width: Metric.icon, height: Metric.icon)
                 .contentShape(Rectangle())
         }
-        .buttonStyle(Plain(radius: 15, label: name))
+        .buttonStyle(Plain(radius: 15))
         .onHover { hover = $0 }
-        .tooltip(name)
         .accessibilityLabel(name)
         .accessibilityAddTraits(on ? .isSelected : [])
     }

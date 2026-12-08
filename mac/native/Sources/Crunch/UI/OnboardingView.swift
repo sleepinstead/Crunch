@@ -105,7 +105,7 @@ struct OnboardingView: View {
                         Button("Skip", action: close).buttonStyle(BtnStyle(kind: .ghost, large: true))
                     } else {
                         Button { go(i - 1) } label: { HStack(spacing: 6) { Icon("ChevronLeft", size: 15); Text("Previous") } }
-                            .buttonStyle(BtnStyle(kind: .outline, large: true))
+                            .buttonStyle(BtnStyle(kind: .secondary, large: true))
                     }
                     Spacer()
                     Button(action: { last ? close() : go(i + 1) }) {
@@ -115,7 +115,7 @@ struct OnboardingView: View {
                         }
                         .font(.jakarta(TypeSize.emphasis, 600))
                     }
-                    .buttonStyle(KeyButtonStyle(look: .auto, height: 36, padX: 14, radius: 10))
+                    .buttonStyle(BtnStyle(kind: .primary, large: true))
                 }
                 .padding(.horizontal, 24).padding(.top, 16).padding(.bottom, 22)
             }
@@ -482,7 +482,7 @@ private struct GapMark: View {
     }
 }
 
-/// Two small 3D keys that press together on a loop (`.key3d--sm` with the ob-key animations).
+/// Two small keys that press together on a loop.
 private struct Keys: View {
     let labels: [String]
     let t: Double
@@ -504,18 +504,14 @@ private struct KeyCap: View {
     let label: String
     let down: Double
     var body: some View {
-        let depth: CGFloat = 2
         let shape = RoundedRectangle(cornerRadius: 8)
         ZStack {
-            shape.fill(Color.hex(0xD4D4D0)).offset(y: depth * (1 - down))
-                .shadow(color: .hex(0x0F0F0F, 0.26), radius: 3 + 3 * (1 - down), y: 2 + 4 * (1 - down))
-            ZStack {
-                shape.fill(LinearGradient(colors: [.white, .hex(0xF3F3F1)], startPoint: .top, endPoint: .bottom))
-                shape.strokeBorder(Color.hex(0x0F0F0F, 0.1), lineWidth: 1)
-                Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.hex(0x191919))
-            }
-            .offset(y: depth * down)
+            shape.fill(Color.white)
+            shape.fill(Color.hex(0x0F0F0F, 0.1 * down))
+            shape.strokeBorder(Color.hex(0x0F0F0F, 0.14), lineWidth: 1)
+            Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(Color.hex(0x191919))
         }
+        .scaleEffect(1 - 0.06 * down)
         .frame(width: 30, height: 30)
     }
 }

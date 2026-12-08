@@ -24,7 +24,6 @@ final class OverlayLayer: StillLayer {
     private let gapLines = CAShapeLayer()
     private let gapPills = CAShapeLayer()
     private var gapLabels: [CATextLayer] = []
-    private let sizeLabel = Pill()
     private let angleLabel = Pill()
     private let dropRing = CAShapeLayer()
     private var tone = Tone.of(dark: false, accent: "")
@@ -36,7 +35,6 @@ final class OverlayLayer: StillLayer {
             l.fillColor = nil
             addSublayer(l)
         }
-        addSublayer(sizeLabel)
         addSublayer(angleLabel)
         hover.lineWidth = 1.5
         boxes.lineWidth = 1
@@ -49,7 +47,6 @@ final class OverlayLayer: StillLayer {
         gapLines.strokeColor = Colors.cg("#ff24bd")
         gapPills.fillColor = Colors.cg("#ff24bd")
         dropRing.lineWidth = 2
-        sizeLabel.isHidden = true
         angleLabel.isHidden = true
         setTone(dark: false, accent: "")
     }
@@ -65,7 +62,6 @@ final class OverlayLayer: StillLayer {
         marquee.fillColor = tone.accentSoft
         dropRing.strokeColor = tone.accent
         dropRing.fillColor = tone.accentSoft
-        sizeLabel.colors(background: tone.accent, text: tone.accentText)
         angleLabel.colors(background: tone.primary, text: tone.primaryText)
     }
 
@@ -172,35 +168,6 @@ final class OverlayLayer: StillLayer {
         t.alignmentMode = .center
         t.frame = CGRect(x: r.minX, y: r.minY + 2, width: r.width, height: r.height - 2)
         return t
-    }
-
-    /// "W × H" pinned under the selection's bottom edge and turned with it (like Figma).
-    func setSize(_ sel: [CanvasItem]?, view v: BoardView) {
-        guard let sel, !sel.isEmpty else { sizeLabel.isHidden = true; return }
-        var x: Double, y: Double, deg = 0.0, w: Double, h: Double
-        if sel.count == 1, let one = sel.first {
-            deg = one.degrees
-            var side = 1.0
-            if abs(deg) > 90 { deg = deg > 0 ? deg - 180 : deg + 180; side = -1 }
-            let t = one.degrees * Geo.rad
-            let oy = side * one.h / 2
-            x = one.x + one.w / 2 - oy * sin(t)
-            y = one.y + one.h / 2 + oy * cos(t)
-            w = one.w; h = one.h
-        } else {
-            let b = Geo.boundsOf(sel)!
-            x = b.midX; y = b.maxY; w = b.width; h = b.height
-        }
-        sizeLabel.text("\(Int(w.rounded())) × \(Int(h.rounded()))", size: 11, padX: 6, padY: 2, radius: 4)
-        // rotate(deg) translate(-50%, 8px), from the anchor point.
-        let s = sizeLabel.bounds.size
-        var t = CATransform3DMakeTranslation(x * v.zoom + v.x, y * v.zoom + v.y, 0)
-        t = CATransform3DRotate(t, deg * Geo.rad, 0, 0, 1)
-        t = CATransform3DTranslate(t, -s.width / 2, 8, 0)
-        sizeLabel.anchorPoint = .zero
-        sizeLabel.position = .zero
-        sizeLabel.transform = t
-        sizeLabel.isHidden = false
     }
 
     func setAngle(_ deg: Double?, at p: CGPoint) {

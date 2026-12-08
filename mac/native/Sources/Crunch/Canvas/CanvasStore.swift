@@ -296,15 +296,22 @@ final class CanvasStore {
     /// The layers as they were when the running preview began (the Design tab builds from these).
     var previewBaseItems: [String: CanvasItem] { (previewBase ?? [:]).compactMapValues { $0 } }
     func preview(_ ids: [String], _ fn: (CanvasItem) -> CanvasItem) {
-        let base = previewBase ?? Dictionary(uniqueKeysWithValues: ids.map { ($0, items[$0]) })
+        var base = previewBase ?? [:]
+        // Layers join as they first change: a drag starts with nothing changed yet.
+        for id in ids where base[id] == nil { if let it = items[id] { base[id] = it } }
+        guard !base.isEmpty else { return }
         previewBase = base
+        // One that is back where it began is left out of `ids`: it shows as it was.
+        let changed = Set(ids)
         var change: Change = [:]
-        for id in ids { if let b = base[id] ?? nil { change[id] = fn(b) } }
+        for (id, it) in base { if let it { change[id] = changed.contains(id) ? fn(it) : it } }
         show(change)
     }
     func endPreview() {
         guard let base = previewBase else { return }
         previewBase = nil
+        // Nothing changed in the end: no undo step.
+        guard base.contains(where: { items[$0.key] != $0.value }) else { return }
         commit(before: base, after: Dictionary(uniqueKeysWithValues: base.keys.map { ($0, items[$0]) }))
     }
 

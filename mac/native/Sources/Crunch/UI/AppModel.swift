@@ -218,6 +218,7 @@ final class AppModel: ObservableObject {
         switch homeSort {
         case "name": return list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
         case "oldest": return list.reversed()
+        case "custom": return list.sorted { ($0.position ?? 0) < ($1.position ?? 0) }
         default: return list
         }
     }
@@ -233,6 +234,22 @@ final class AppModel: ObservableObject {
         homeAnchor = id
     }
     private(set) var homeAnchor: String?
+
+    /// The canvas a dragged one would land on (home page).
+    @Published var homeDropTarget: String?
+
+    /// Drag on the home page: one canvas takes another's place, and the order becomes Custom.
+    func moveCanvas(_ id: String, to target: String) {
+        var order = homeCanvases.map(\.id)
+        guard let from = order.firstIndex(of: id), let to = order.firstIndex(of: target) else { return }
+        order.remove(at: from)
+        order.insert(id, at: to)
+        withAnimation(Ease.standard(0.25, motion: motion)) {
+            for (i, pid) in order.enumerated() { if let k = projects.firstIndex(where: { $0.id == pid }) { projects[k].position = Double(i + 1) } }
+            homeSort = "custom"
+        }
+        Task { do { try await LibraryAPI.reorderProjects(order) } catch { toast("Couldn’t save the order", error: true) } }
+    }
 
     /// ⌘A on the home page: every canvas shown.
     func selectAllCanvases() { homeSelection = Set(homeCanvases.map(\.id)) }

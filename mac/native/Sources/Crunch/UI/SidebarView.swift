@@ -490,6 +490,12 @@ struct DesignTab: View {
                     }
                 }
             }
+            if !images.isEmpty {
+                section {
+                    label("Colours")
+                    PaletteRow(sources: Array(Set(images.map(\.src))).sorted())
+                }
+            }
             section {
                 HStack(spacing: 0) {
                     if grouped && units == 1 {

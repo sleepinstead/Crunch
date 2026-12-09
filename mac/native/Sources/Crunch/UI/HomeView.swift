@@ -1,5 +1,6 @@
 import AppKit
 import SwiftUI
+import UniformTypeIdentifiers
 
 // The home page: every canvas as a rounded square preview, its name and when it was last used on it
 // while pointed at, after a big plus that makes a new one.
@@ -7,6 +8,7 @@ import SwiftUI
 struct HomeView: View {
     let size: CGSize
     @EnvironmentObject var model: AppModel
+    @ObservedObject private var previews = CanvasPreviews.shared
     @Environment(\.tone) private var t
 
     private var ground: Color { t.dark ? .hex(0x191919) : .hex(0xF7F7F6) }
@@ -25,12 +27,16 @@ struct HomeView: View {
                             LazyVStack(spacing: 4) {
                                 ListHeader()
                                 NewCanvasRow()
-                                ForEach(canvases) { CanvasRow(project: $0) }
+                                ForEach(canvases) { p in CanvasRow(project: p, model: model, picked: model.homeSelection.contains(p.id), renaming: model.renameId == p.id, image: previews.images[p.id]).equatable() }
                             }
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24, alignment: .top)], alignment: .leading, spacing: 24) {
                                 NewCanvasCard()
-                                ForEach(canvases) { CanvasCard(project: $0) }
+                                ForEach(canvases) { p in
+                                    CanvasCard(project: p, model: model, picked: model.homeSelection.contains(p.id), renaming: model.renameId == p.id,
+                                               menuOpen: model.menu?.kind == "card" && model.menu?.projectId == p.id, image: previews.images[p.id],
+                                               dropHere: model.homeDropTarget == p.id).equatable()
+                                }
                             }
                         }
                     }
@@ -89,7 +95,7 @@ private struct FilterRow: View {
     @Environment(\.tone) private var t
     var body: some View {
         HStack(spacing: 4) {
-            ForEach([("recent", "Recent"), ("name", "Name"), ("oldest", "Oldest")], id: \.0) { id, label in
+            ForEach([("recent", "Recent"), ("name", "Name"), ("oldest", "Oldest"), ("custom", "Custom")], id: \.0) { id, label in
                 Tab(label: label, on: model.homeSort == id) { withAnimation(.easeOut(duration: 0.2)) { model.homeSort = id } }
             }
             Spacer()
@@ -205,24 +211,30 @@ private struct NewCanvasRow: View {
 }
 
 /// A canvas as a row (list view): a rounded square preview, its name and when it was last used.
-private struct CanvasRow: View {
+private struct CanvasRow: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        a.project == b.project && a.picked == b.picked && a.renaming == b.renaming && a.image === b.image
+    }
     let project: Project
-    @EnvironmentObject var model: AppModel
-    @ObservedObject private var previews = CanvasPreviews.shared
+    /// Not observed: the home page passes in everything the card shows, so only the cards whose
+    /// canvas changed are drawn again.
+    let model: AppModel
+    let picked: Bool
+    let renaming: Bool
+    let image: CGImage?
     @Environment(\.tone) private var t
     @State private var hover = false
     @State private var frame: CGRect = .zero
-    private var picked: Bool { model.homeSelection.contains(project.id) }
     private func menu(_ p: CGPoint) { model.menu = ContextMenuState(point: p, world: .zero, kind: "card", projectId: project.id) }
 
     var body: some View {
         HStack(spacing: 14) {
             Color.hex(project.bgColor)
-                .overlay { if let img = previews.images[project.id] { Image(decorative: img, scale: 2).resizable().interpolation(.high) } }
+                .overlay { if let img = image { Image(decorative: img, scale: 2).resizable().interpolation(.high) } }
                 .frame(width: 44, height: 44)
                 .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(white: 0.5, opacity: 0.22), lineWidth: 1))
-            if model.renameId == project.id {
+            if renaming {
                 InlineField(text: project.name, font: Fonts.jakarta(size: TypeSize.body, weight: 600), minWidth: 60, maxWidth: 300, color: NSColor(t.text)) { model.rename(board: project.id, to: $0) }
             } else {
                 Text(project.name).font(.jakarta(TypeSize.body, 600)).foregroundStyle(t.text).lineLimit(1)
@@ -247,8 +259,8 @@ private struct CanvasRow: View {
             RoundedRectangle(cornerRadius: Metric.Radius.group)
                 .fill(picked ? t.accentSoft : hover ? t.surfaceHover : .clear)
                 .overlay { if picked { RoundedRectangle(cornerRadius: Metric.Radius.group).strokeBorder(t.accent, lineWidth: 1.5) } }
-                .background(PressArea(onClick: { count, mods in
-                    if model.renameId == project.id { model.window?.makeFirstResponder(nil) }
+                .background(CanvasDragArea(project: project, image: image, model: model, onClick: { count, mods in
+                    if renaming { model.window?.makeFirstResponder(nil) }
                     else if count >= 2 { model.open(board: project.id) }
                     else { model.pickCanvas(project.id, mods) }
                 }, onMenu: menu))
@@ -336,10 +348,20 @@ private struct NewCanvasCard: View {
     }
 }
 
-private struct CanvasCard: View {
+private struct CanvasCard: View, Equatable {
+    static func == (a: Self, b: Self) -> Bool {
+        a.project == b.project && a.picked == b.picked && a.renaming == b.renaming && a.menuOpen == b.menuOpen && a.image === b.image && a.dropHere == b.dropHere
+    }
     let project: Project
-    @EnvironmentObject var model: AppModel
-    @ObservedObject private var previews = CanvasPreviews.shared
+    /// Not observed: the home page passes in everything the card shows, so only the cards whose
+    /// canvas changed are drawn again.
+    let model: AppModel
+    let picked: Bool
+    let renaming: Bool
+    let menuOpen: Bool
+    let image: CGImage?
+    /// A canvas being dragged would land here.
+    var dropHere = false
     @Environment(\.tone) private var t
     @State private var hover = false
     /// The pointer is on ⋯.
@@ -356,8 +378,6 @@ private struct CanvasCard: View {
         return Color(.sRGB, red: mix(c.0), green: mix(c.1), blue: mix(c.2))
     }
     private var key: String { "canvas-\(project.id)" }
-    private var picked: Bool { model.homeSelection.contains(project.id) }
-    private var menuOpen: Bool { model.menu?.kind == "card" && model.menu?.projectId == project.id }
     private func menu(_ p: CGPoint) { model.menu = ContextMenuState(point: p, world: .zero, kind: "card", projectId: project.id) }
 
     var body: some View {
@@ -371,7 +391,7 @@ private struct CanvasCard: View {
     /// at or has the keyboard.
     private var caption: some View {
         VStack(alignment: .leading, spacing: 2) {
-            if model.renameId == project.id {
+            if renaming {
                 InlineField(text: project.name, font: Fonts.jakarta(size: TypeSize.emphasis, weight: 600), minWidth: 60, maxWidth: 180, color: NSColor(ink)) { model.rename(board: project.id, to: $0) }
                     .padding(.horizontal, 6).padding(.vertical, 1)
                     .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(Color.hex(project.bgColor)))
@@ -392,14 +412,14 @@ private struct CanvasCard: View {
 
     private var picture: some View {
         let shape = RoundedRectangle(cornerRadius: Card.radius, style: .continuous)
-        let lit = hover || menuOpen || model.renameId == project.id
+        let lit = hover || menuOpen || renaming
         return Color.hex(project.bgColor)
             .overlay {
-                if let img = previews.images[project.id] {
+                if let img = image {
                     Image(decorative: img, scale: 2).resizable().interpolation(.high).transition(.opacity)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: previews.images[project.id] == nil)
+            .animation(.easeOut(duration: 0.2), value: image == nil)
             .aspectRatio(1, contentMode: .fit)
             .overlay { FocusReader(id: key) { focused, visible in (dark ? Color.white : .black).opacity(lit || (focused && visible) ? 0.06 : 0) } }
             .clipShape(shape)
@@ -407,14 +427,14 @@ private struct CanvasCard: View {
             .elevation(.panel, dark: t.dark, on: lit)
             .allowsHitTesting(false)
             // The card's own clicks; the ⋯ button above keeps its own.
-            .background(PressArea(onClick: { count, mods in
+            .background(CanvasDragArea(project: project, image: image, model: model, onClick: { count, mods in
                 // While its name is being typed, a click finishes that. One click picks, two open.
-                if model.renameId == project.id { model.window?.makeFirstResponder(nil) }
+                if renaming { model.window?.makeFirstResponder(nil) }
                 else if count >= 2 { model.open(board: project.id) }
                 else { model.pickCanvas(project.id, mods) }
             }, onMenu: menu))
             .overlay {
-                if picked { shape.strokeBorder(t.accent, lineWidth: 2.5).allowsHitTesting(false) }
+                if picked || dropHere { shape.strokeBorder(t.accent, style: StrokeStyle(lineWidth: 2.5, dash: dropHere && !picked ? [6, 5] : [])).allowsHitTesting(false) }
             }
             .animation(.easeOut(duration: 0.12), value: picked)
             .overlay(alignment: .bottomLeading) { FocusReader(id: key) { focused, visible in caption.opacity(lit || (focused && visible) ? 1 : 0) } }
@@ -477,5 +497,121 @@ enum CanvasTime {
         if days == 1 { return "Yesterday" }
         if days < 7 { return "\(days) days ago" }
         return cal.isDate(d, equalTo: now, toGranularity: .year) ? d.formatted(.dateTime.day().month(.abbreviated)) : d.formatted(.dateTime.day().month(.abbreviated).year())
+    }
+}
+
+extension NSPasteboard.PasteboardType {
+    /// A canvas dragged on the home page (its id).
+    static let crunchCanvas = NSPasteboard.PasteboardType("com.crunch.canvas")
+}
+
+/// A home-page canvas's clicks and drags: a click (with its count), a right-click, and a drag
+/// that moves the canvas among the others or, dropped in the Finder, saves it as a .crunch file.
+private struct CanvasDragArea: NSViewRepresentable {
+    let project: Project
+    let image: CGImage?
+    let model: AppModel
+    let onClick: (_ count: Int, _ modifiers: NSEvent.ModifierFlags) -> Void
+    let onMenu: (CGPoint) -> Void
+
+    func makeNSView(context: Context) -> V { V() }
+    func updateNSView(_ v: V, context: Context) { v.area = self }
+
+    final class V: NSView, NSDraggingSource {
+        var area: CanvasDragArea? { didSet { if oldValue == nil { registerForDraggedTypes([.crunchCanvas]) } } }
+        private var down: NSEvent?
+        override var isFlipped: Bool { true }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+        override func mouseDown(with e: NSEvent) {
+            if e.modifierFlags.contains(.control) { menu(e); return }
+            down = e
+        }
+        override func mouseDragged(with e: NSEvent) {
+            guard let down, let area else { return }
+            let a = convert(down.locationInWindow, from: nil), b = convert(e.locationInWindow, from: nil)
+            guard hypot(b.x - a.x, b.y - a.y) >= 5 else { return }
+            self.down = nil
+            let provider = CanvasFile(project: area.project)
+            let item = NSDraggingItem(pasteboardWriter: provider)
+            let side: CGFloat = 96
+            let picture = area.image.map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) } ?? NSImage(size: NSSize(width: side, height: side))
+            item.setDraggingFrame(NSRect(x: b.x - side / 2, y: b.y - side / 2, width: side, height: side), contents: picture)
+            beginDraggingSession(with: [item], event: down, source: self)
+        }
+        override func mouseUp(with e: NSEvent) {
+            guard down != nil else { return }
+            down = nil
+            area?.onClick(e.clickCount, e.modifierFlags)
+        }
+        override func rightMouseDown(with e: NSEvent) { menu(e) }
+        private func menu(_ e: NSEvent) {
+            guard let root = window?.contentView else { return }
+            let p = root.convert(e.locationInWindow, from: nil)
+            area?.onMenu(CGPoint(x: p.x, y: root.isFlipped ? p.y : root.bounds.height - p.y))
+        }
+
+        // Dragging out: copy into the Finder, move within Crunch.
+        func draggingSession(_ s: NSDraggingSession, sourceOperationMaskFor context: NSDraggingContext) -> NSDragOperation {
+            context == .outsideApplication ? .copy : .move
+        }
+        func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
+            area?.model.homeDropTarget = nil
+        }
+
+        // Dropping another canvas here: it takes this one's place.
+        private func dragged(_ info: NSDraggingInfo) -> String? {
+            guard let id = info.draggingPasteboard.string(forType: .crunchCanvas), let area, id != area.project.id, area.model.homeQuery.isEmpty else { return nil }
+            return id
+        }
+        override func draggingEntered(_ info: NSDraggingInfo) -> NSDragOperation {
+            guard dragged(info) != nil, let area else { return [] }
+            area.model.homeDropTarget = area.project.id
+            return .move
+        }
+        override func draggingUpdated(_ info: NSDraggingInfo) -> NSDragOperation { dragged(info) == nil ? [] : .move }
+        override func draggingExited(_ info: NSDraggingInfo?) {
+            if let area, area.model.homeDropTarget == area.project.id { area.model.homeDropTarget = nil }
+        }
+        override func performDragOperation(_ info: NSDraggingInfo) -> Bool {
+            guard let id = dragged(info), let area else { return false }
+            area.model.homeDropTarget = nil
+            area.model.moveCanvas(id, to: area.project.id)
+            return true
+        }
+    }
+}
+
+/// A canvas on the drag pasteboard: its id for Crunch, and a promised .crunch file for the Finder.
+private final class CanvasFile: NSFilePromiseProvider, NSFilePromiseProviderDelegate, @unchecked Sendable {
+    let project: Project
+    /// Kept until the file is written (the provider holds its delegate weakly).
+    private static var live: Set<CanvasFile> = []
+
+    init(project: Project) {
+        self.project = project
+        super.init()
+        fileType = UTType(filenameExtension: "crunch")?.identifier ?? UTType.data.identifier
+        delegate = self
+        Self.live.insert(self)
+    }
+
+    override func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
+        [.crunchCanvas] + super.writableTypes(for: pasteboard)
+    }
+    override func pasteboardPropertyList(forType type: NSPasteboard.PasteboardType) -> Any? {
+        type == .crunchCanvas ? project.id : super.pasteboardPropertyList(forType: type)
+    }
+
+    func filePromiseProvider(_ p: NSFilePromiseProvider, fileNameForType type: String) -> String {
+        let safe = project.name.components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.newlines)).joined(separator: "-").trimmingCharacters(in: CharacterSet(charactersIn: " ."))
+        return (safe.isEmpty ? "Untitled" : safe) + ".crunch"
+    }
+    func filePromiseProvider(_ p: NSFilePromiseProvider, writePromiseTo url: URL, completionHandler: @escaping (Error?) -> Void) {
+        let id = project.id
+        Task {
+            do { try await LibraryAPI.export(canvases: [id], to: url); completionHandler(nil) } catch { completionHandler(error) }
+            await MainActor.run { _ = Self.live.remove(self) }
+        }
     }
 }

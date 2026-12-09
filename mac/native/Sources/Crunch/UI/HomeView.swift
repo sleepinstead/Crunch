@@ -17,11 +17,20 @@ struct HomeView: View {
             ground
             ScrollViewReader { proxy in
                 ScrollView {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24, alignment: .top)], alignment: .leading, spacing: 24) {
-                        NewCanvasCard()
-                        ForEach(model.homeCanvases) { CanvasCard(project: $0) }
+                    VStack(alignment: .leading, spacing: 20) {
+                        FilterRow()
+                        if model.homeLayout == "list" {
+                            LazyVStack(spacing: 4) {
+                                ForEach(model.homeCanvases) { CanvasRow(project: $0) }
+                            }
+                        } else {
+                            LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24, alignment: .top)], alignment: .leading, spacing: 24) {
+                                NewCanvasCard()
+                                ForEach(model.homeCanvases) { CanvasCard(project: $0) }
+                            }
+                        }
                     }
-                    .padding(.horizontal, Self.margin).padding(.top, 96).padding(.bottom, 56)
+                    .padding(.horizontal, Self.margin).padding(.top, 84).padding(.bottom, 56)
                     .frame(maxWidth: .infinity, minHeight: size.height, alignment: .topLeading)
                     // A click between the cards finishes renaming and lets go of the picked ones.
                     .background(PressArea(onClick: { _, _ in model.window?.makeFirstResponder(nil); model.homeSelection = [] }))
@@ -53,12 +62,6 @@ struct HomeView: View {
                 BrandMark(dark: t.dark, size: 28).padding(.leading, 18).allowsHitTesting(false)
                 Spacer()
                 SearchBox()
-                Segmented(options: [SegOption(id: "recent", label: "Recent"), SegOption(id: "name", label: "Name")], selection: model.homeSort, compact: true) { s in
-                    withAnimation(.easeOut(duration: 0.2)) { model.homeSort = s }
-                }
-                .environment(\.controlLabel, "Sort")
-                .fixedSize()
-                .padding(.leading, 8)
                 Button(action: model.exportSelectedCanvases) {
                     Label { Text(model.homeSelection.count > 1 ? "Export \(model.homeSelection.count)" : "Export") } icon: { Icon("Download", size: 14) }
                 }
@@ -73,6 +76,117 @@ struct HomeView: View {
         }
         // The same room above and below the buttons, which stay where the sidebar has them.
         .frame(height: SidebarView.headerHeight + 2 * SidebarView.top)
+    }
+}
+
+/// Above the canvases: the order on the left, grid or list on the right.
+private struct FilterRow: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
+    var body: some View {
+        HStack(spacing: 4) {
+            ForEach([("recent", "Recent"), ("name", "Name"), ("oldest", "Oldest")], id: \.0) { id, label in
+                Tab(label: label, on: model.homeSort == id) { withAnimation(.easeOut(duration: 0.2)) { model.homeSort = id } }
+            }
+            Spacer()
+            HStack(spacing: 2) {
+                ViewButton(icon: "LayoutGrid", label: "Grid", on: model.homeLayout == "grid") { model.homeLayout = "grid" }
+                ViewButton(icon: "List", label: "List", on: model.homeLayout == "list") { model.homeLayout = "list" }
+            }
+            .padding(2)
+            .insetRing(t.border, radius: Metric.Radius.field)
+        }
+        .accessibilityElement(children: .contain)
+    }
+
+    private struct Tab: View {
+        let label: String, on: Bool, action: () -> Void
+        @Environment(\.tone) private var t
+        @State private var hover = false
+        var body: some View {
+            Button(action: action) {
+                Text(label).font(.jakarta(TypeSize.body, on ? 600 : 500))
+                    .foregroundStyle(on || hover ? t.text : t.text2)
+                    .padding(.horizontal, 10).frame(height: Metric.small)
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.field).fill(on ? t.surfaceHover : .clear))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(Plain(radius: Metric.Radius.field))
+            .onHover { hover = $0 }
+            .accessibilityAddTraits(on ? [.isSelected] : [])
+        }
+    }
+
+    private struct ViewButton: View {
+        let icon: String, label: String, on: Bool, action: () -> Void
+        @Environment(\.tone) private var t
+        @State private var hover = false
+        var body: some View {
+            Button(action: action) {
+                Icon(icon, size: 15).foregroundStyle(on || hover ? t.text : t.text3)
+                    .frame(width: 28, height: 24)
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(on ? t.surfaceHover : .clear))
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(Plain(radius: Metric.Radius.sm))
+            .onHover { hover = $0 }
+            .accessibilityLabel(label)
+            .accessibilityAddTraits(on ? [.isSelected] : [])
+        }
+    }
+}
+
+/// A canvas as a row (list view): a rounded square preview, its name and when it was last used.
+private struct CanvasRow: View {
+    let project: Project
+    @EnvironmentObject var model: AppModel
+    @ObservedObject private var previews = CanvasPreviews.shared
+    @Environment(\.tone) private var t
+    @State private var hover = false
+    @State private var frame: CGRect = .zero
+    private var picked: Bool { model.homeSelection.contains(project.id) }
+    private func menu(_ p: CGPoint) { model.menu = ContextMenuState(point: p, world: .zero, kind: "card", projectId: project.id) }
+
+    var body: some View {
+        HStack(spacing: 14) {
+            Color.hex(project.bgColor)
+                .overlay { if let img = previews.images[project.id] { Image(decorative: img, scale: 2).resizable().interpolation(.high) } }
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(Color(white: 0.5, opacity: 0.22), lineWidth: 1))
+            if model.renameId == project.id {
+                InlineField(text: project.name, font: Fonts.jakarta(size: TypeSize.body, weight: 600), minWidth: 60, maxWidth: 300, color: NSColor(t.text)) { model.rename(board: project.id, to: $0) }
+            } else {
+                Text(project.name).font(.jakarta(TypeSize.body, 600)).foregroundStyle(t.text).lineLimit(1)
+            }
+            Spacer(minLength: 12)
+            TimelineView(.periodic(from: .now, by: 30)) { _ in
+                Text(CanvasTime.label(project.usedAt)).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).lineLimit(1)
+            }
+            Button { menu(CGPoint(x: frame.maxX - 30, y: frame.midY + 16)) } label: {
+                Icon("Ellipsis", size: 18).foregroundStyle(t.text2).frame(width: 30, height: 30).contentShape(Rectangle())
+            }
+            .buttonStyle(ChipStyle())
+            .opacity(hover || picked ? 1 : 0)
+            .accessibilityLabel("More for \(project.name)")
+        }
+        .padding(.horizontal, 10).padding(.vertical, 8)
+        .background {
+            RoundedRectangle(cornerRadius: Metric.Radius.group)
+                .fill(picked ? t.accentSoft : hover ? t.surfaceHover : .clear)
+                .overlay { if picked { RoundedRectangle(cornerRadius: Metric.Radius.group).strokeBorder(t.accent, lineWidth: 1.5) } }
+                .background(PressArea(onClick: { count, mods in
+                    if model.renameId == project.id { model.window?.makeFirstResponder(nil) }
+                    else if count >= 2 { model.open(board: project.id) }
+                    else { model.pickCanvas(project.id, mods) }
+                }, onMenu: menu))
+        }
+        .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: picked)
+        .focusItem("canvas-\(project.id)", label: project.name, showsTip: false, group: "canvases", radius: Metric.Radius.group, activate: { model.open(board: project.id) })
+        .accessibilityElement(children: .combine)
+        .accessibilityAddTraits(.isButton)
     }
 }
 

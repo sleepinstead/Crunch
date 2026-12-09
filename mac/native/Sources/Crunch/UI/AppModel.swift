@@ -58,6 +58,10 @@ final class AppModel: ObservableObject {
     @Published var homeSort = UserDefaults.standard.string(forKey: "crunch.homeSort") ?? "recent" {
         didSet { UserDefaults.standard.set(homeSort, forKey: "crunch.homeSort") }
     }
+    /// "grid" or "list".
+    @Published var homeLayout = UserDefaults.standard.string(forKey: "crunch.homeLayout") ?? "grid" {
+        didSet { UserDefaults.standard.set(homeLayout, forKey: "crunch.homeLayout") }
+    }
     @Published var renameId: String?
     @Published var toasts: [Toast] = []
     @Published var confirmDelete: Project? { didSet { if confirmDelete != nil { modalOpened() } } }
@@ -202,7 +206,11 @@ final class AppModel: ObservableObject {
     var homeCanvases: [Project] {
         let q = homeQuery.trimmingCharacters(in: .whitespaces)
         let list = q.isEmpty ? recent : recent.filter { $0.name.localizedCaseInsensitiveContains(q) }
-        return homeSort == "name" ? list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : list
+        switch homeSort {
+        case "name": return list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+        case "oldest": return list.reversed()
+        default: return list
+        }
     }
 
     /// A click on a canvas on the home page adds it to the picked ones, or takes it out again

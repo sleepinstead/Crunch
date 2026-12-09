@@ -66,10 +66,20 @@ final class CanvasPreviews: ObservableObject {
         // Points from the top left, as on the canvas.
         ctx.translateBy(x: 0, y: CGFloat(side))
         ctx.scaleBy(x: 2, y: -2)
+        paint(ctx, size: CGSize(width: points, height: points), board, items, pictures: pictures, fit: fit, radius: radius, shadow: shadow, pixels: 2)
+        return ctx.makeImage()
+    }
+
+    /// Draws the canvas's ground and its layers into a context set up in points from the top left.
+    /// `pixels` is how many device pixels a point is (for shadows).
+    static func paint(_ ctx: CGContext, size: CGSize, _ board: Board, _ items: [CanvasItem], pictures: [String: CGImage], fit: BoardView,
+                      radius: Double, shadow: Bool, pixels: Double, background: Bool = true) {
         ctx.interpolationQuality = .high
-        ctx.setFillColor(Colors.cg(board.bgColor))
-        ctx.fill(CGRect(x: 0, y: 0, width: points, height: points))
-        PatternLayer.draw(board, in: ctx, size: CGSize(width: points, height: points), scale: max(0.45, fit.zoom))
+        if background {
+            ctx.setFillColor(Colors.cg(board.bgColor))
+            ctx.fill(CGRect(origin: .zero, size: size))
+            PatternLayer.draw(board, in: ctx, size: size, scale: max(0.45, fit.zoom))
+        }
         ctx.translateBy(x: fit.x, y: fit.y)
         ctx.scaleBy(x: fit.zoom, y: fit.zoom)
         let dark = Colors.isDark(board.bgColor)
@@ -82,7 +92,7 @@ final class CanvasPreviews: ObservableObject {
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
             let box = CGRect(x: 0, y: 0, width: it.w, height: it.h)
             if it.isNote {
-                let k = fit.zoom * 2
+                let k = fit.zoom * pixels
                 ctx.setShadow(offset: CGSize(width: 0, height: -3 * k), blur: 8 * k, color: CGColor(gray: 0, alpha: 0.28))
                 ctx.setFillColor(Colors.cg(it.note?.hex ?? NoteStyle.hex("yellow")))
                 ctx.fill(box)
@@ -93,7 +103,7 @@ final class CanvasPreviews: ObservableObject {
             } else {
                 let shape = CGPath.rounded(box, it.radii(radius))
                 if it.shadow ?? shadow {
-                    let k = fit.zoom * 2
+                    let k = fit.zoom * pixels
                     ctx.saveGState()
                     ctx.setShadow(offset: CGSize(width: 0, height: -10 * k), blur: 28 * k, color: CGColor(gray: 0, alpha: 0.28))
                     ctx.addPath(shape)
@@ -115,6 +125,5 @@ final class CanvasPreviews: ObservableObject {
             ctx.endTransparencyLayer()
             ctx.restoreGState()
         }
-        return ctx.makeImage()
     }
 }

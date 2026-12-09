@@ -171,6 +171,8 @@ struct ShortcutCommand: Identifiable, Hashable {
         .init("File", "addImages", "Add Images…", "Choose images on this Mac.", "c:o"),
         .init("File", "addFromURL", "Add Image from URL…", "Add an image from a web address.", "cs:u"),
         .init("File", "exportCanvas", "Export Canvas…", "Save the open canvas as a .crunch file.", "cs:e"),
+        .init("File", "exportImage", "Export as PNG…", "Save a picture of the selection, or of the whole canvas."),
+        .init("File", "exportPDF", "Export as PDF…", "Save the selection, or the whole canvas, as a PDF."),
         .init("File", "importBackup", "Import…", "Add the canvases in a .crunch file."),
         .init("File", "importFolder", "Import Library Folder…", "Add the canvases in another Crunch library."),
         .init("File", "revealLibrary", "Show Library in Finder", "Open the folder your library is in."),
@@ -197,6 +199,7 @@ struct ShortcutCommand: Identifiable, Hashable {
 
         .init("View", "home", "Home", "Go to the page with all your canvases.", "c:up"),
         .init("View", "search", "Search Canvases", "Find a canvas by name on the home page.", "c:f"),
+        .init("View", "present", "Present", "Show the canvas full screen with nothing else. Escape stops.", "cs:p"),
         .init("View", "toggleSidebar", "Show or Hide Sidebar", "Open or close the sidebar.", "c:s"),
         .init("View", "zoomIn", "Zoom In", "Make the canvas larger.", "c:=", ":=", "c:+", ":+"),
         .init("View", "zoomOut", "Zoom Out", "Make the canvas smaller.", "c:-", ":-"),
@@ -294,6 +297,9 @@ extension AppModel {
         case "addImages": send(#selector(A.addImages(_:)))
         case "addFromURL": send(#selector(A.addFromURL(_:)))
         case "exportCanvas": send(#selector(A.exportCanvas(_:)))
+        case "exportImage": send(#selector(A.exportImage(_:)))
+        case "exportPDF": send(#selector(A.exportPDF(_:)))
+        case "present": send(#selector(A.present(_:)))
         case "importBackup": send(#selector(A.importBackup(_:)))
         case "importFolder": send(#selector(A.importFolder(_:)))
         case "revealLibrary": send(#selector(A.revealLibrary(_:)))

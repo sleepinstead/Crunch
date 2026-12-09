@@ -160,6 +160,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     @objc func addImages(_ sender: Any?) { model?.chooseUpload(at: .center) }
     @objc func addFromURL(_ sender: Any?) { model?.urlDialog = .center }
     @objc func exportCanvas(_ sender: Any?) { if let model, let id = model.activeId { model.exportCanvas(id) } }
+    @objc func exportImage(_ sender: Any?) { model?.exportPicture(pdf: false) }
+    @objc func exportPDF(_ sender: Any?) { model?.exportPicture(pdf: true) }
+    @objc func present(_ sender: Any?) { model?.present() }
     @objc func importBackup(_ sender: Any?) { model?.importBackup() }
 
     @objc func revealLibrary(_ sender: Any?) {

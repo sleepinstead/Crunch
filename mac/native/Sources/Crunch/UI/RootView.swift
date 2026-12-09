@@ -18,13 +18,13 @@ struct RootView: View {
 
                 // The logo sits on the canvas, top left, so it follows the canvas's tone; the sidebar
                 // slides over it.
-                if !model.home, model.settings.showName {
+                if !model.home, !model.presenting, model.settings.showName {
                     BrandMark(dark: model.canvasTone.dark)
                         .position(x: 16 + 18, y: 16 + 18)
                         .allowsHitTesting(false)
                 }
 
-                if let r = model.noteBar {
+                if let r = model.noteBar, !model.presenting {
                     let below = NoteBarPlace.below(r)
                     NoteBar(below: below).inFocusScope(model.chrome).chrome()
                         .layoutPlaced(NoteBarPlace(rect: r, below: below), size: g.size)
@@ -32,7 +32,7 @@ struct RootView: View {
                 }
                 // Where the sidebar's own button is, so it opens and closes on one spot. The icon stays
                 // put and the sidebar slides over it; only its button goes while that is open.
-                if !model.home {
+                if !model.home && !model.presenting {
                     ZStack {
                         if !model.sidebarOpen {
                             Button { model.showSidebar() } label: { Color.clear.frame(width: Metric.small, height: Metric.small) }
@@ -50,9 +50,9 @@ struct RootView: View {
                     .padding(.bottom, SidebarView.top + (SidebarView.headerHeight - Metric.small) / 2)
                     .frame(width: g.size.width, height: g.size.height, alignment: .bottomLeading)
                 }
-                SidebarView(size: g.size).inFocusScope(model.chrome)
+                if !model.presenting { SidebarView(size: g.size).inFocusScope(model.chrome) }
 
-                if !model.home {
+                if !model.home && !model.presenting {
                     VStack { Spacer(); DockView().inFocusScope(model.chrome) }
                         .frame(width: g.size.width)
                         .padding(.bottom, 18)

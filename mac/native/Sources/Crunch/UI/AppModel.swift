@@ -74,6 +74,10 @@ final class AppModel: ObservableObject {
     @Published var confirmDelete: [Project]? { didSet { if confirmDelete != nil { modalOpened() } } }
     /// Bumped by ⌘F: the home page's search takes the keyboard.
     @Published var homeSearchFocus = 0
+    /// Present mode: the canvas alone, full screen.
+    @Published var presenting = false
+    var presentWentFullScreen = false
+    var presentObserver: NSObjectProtocol?
     @Published var showKeys = false { didSet { if showKeys { modalOpened() } } }
     @Published var urlDialog: Placement? { didSet { if urlDialog != nil { modalOpened() } } }
     @Published var tour = false { didSet { if tour { modalOpened() } } }

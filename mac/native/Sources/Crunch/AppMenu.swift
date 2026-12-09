@@ -77,6 +77,8 @@ enum AppMenu {
             command("addFromURL", "Add Image from URL…", #selector(A.addFromURL(_:))),
             sep(),
             command("exportCanvas", "Export Canvas…", #selector(A.exportCanvas(_:))),
+            command("exportImage", "Export as PNG…", #selector(A.exportImage(_:))),
+            command("exportPDF", "Export as PDF…", #selector(A.exportPDF(_:))),
             command("importBackup", "Import…", #selector(A.importBackup(_:))),
             command("importFolder", "Import Library Folder…", #selector(A.importFolder(_:))),
             sep(),
@@ -123,6 +125,7 @@ enum AppMenu {
             sep(),
             command("recentlyDeleted", "Recently Deleted", #selector(A.showTrash(_:))),
             sep(),
+            command("present", "Present", #selector(A.present(_:))),
             item("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control], to: nil),
         ])
         let window = submenu("Window", [

@@ -47,7 +47,7 @@ extension AppModel {
     /// Nothing else is going on: no button held (dragging something toward the edge), no
     /// dialog, tour or panel drawer in front.
     private var canPeek: Bool {
-        NSEvent.pressedMouseButtons == 0 && !modalOpen && !tour && !home
+        NSEvent.pressedMouseButtons == 0 && !modalOpen && !tour && !home && !presenting
     }
 
     private func closePeekSoon() {

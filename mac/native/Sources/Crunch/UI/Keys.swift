@@ -26,6 +26,7 @@ extension AppModel {
     /// Escape closes the topmost thing: a picker, menu, popover, dialog, panel; then the canvas's
     /// own (cancel a drag, stop editing, leave the text tool, clear the selection).
     func escape() {
+        if presenting { endPresent(); return }
         if FillCenter.shared.popup != nil { FillCenter.shared.close(); return }
         if menu != nil { menu = nil; return }
         if popover != nil { popover = nil; return }
@@ -197,7 +198,7 @@ extension AppModel {
             typealias A = AppDelegate
             let canvasOnly: [Selector] = [#selector(A.goHome(_:)), #selector(A.addImages(_:)), #selector(A.addFromURL(_:)), #selector(A.addText(_:)), #selector(A.addNote(_:)),
                                           #selector(A.duplicateLayers(_:)), #selector(A.groupLayers(_:)), #selector(A.ungroupLayers(_:)), #selector(A.bringToFront(_:)), #selector(A.sendToBack(_:)),
-                                          #selector(A.rotate90(_:)), #selector(A.toggleLock(_:)), #selector(A.toggleHide(_:)), #selector(A.toggleSidebar(_:)), #selector(A.canvasSettings(_:)), #selector(A.exportCanvas(_:)),
+                                          #selector(A.rotate90(_:)), #selector(A.toggleLock(_:)), #selector(A.toggleHide(_:)), #selector(A.toggleSidebar(_:)), #selector(A.canvasSettings(_:)), #selector(A.exportCanvas(_:)), #selector(A.exportImage(_:)), #selector(A.exportPDF(_:)), #selector(A.present(_:)),
                                           #selector(A.zoomIn(_:)), #selector(A.zoomOut(_:)), #selector(A.actualSize(_:)), #selector(A.zoomToFit(_:))]
             if canvasOnly.contains(action) { return false }
         }

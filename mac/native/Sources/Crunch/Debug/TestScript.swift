@@ -252,6 +252,14 @@ enum TestScript {
             model.updateShown = true
         case "toast": model.toast(args.dropFirst().joined(separator: " "))
         case "error": model.toast(args.dropFirst().joined(separator: " "), error: true)
+        case "present": if arg == "off" { model.endPresent() } else { model.present() }
+        case "picture":  // picture path: the selection or canvas as PNG or PDF (by the path's extension)
+            let items = (model.selectedItems.isEmpty ? model.items : model.selectedItems).filter { !$0.isHidden }.sorted { $0.z < $1.z }
+            if let b = Geo.boundsOf(items), let board = model.active?.board {
+                let pdf = arg.hasSuffix(".pdf")
+                let pics = Pictures.decode(items, pdf: pdf, bounds: b)
+                print("PICTURE \(Pictures.write(board: board, items: items, bounds: b, pictures: pics, radius: model.settings.imageRadius, shadow: model.settings.imageShadow, pdf: pdf, to: URL(fileURLWithPath: arg)))")
+            }
         case "updated": model.updatedTo = arg
         case "notemenu": model.noteMenu = arg.isEmpty ? nil : arg
         case "pasteurl":

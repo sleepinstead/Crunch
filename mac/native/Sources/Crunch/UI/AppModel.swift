@@ -210,6 +210,12 @@ final class AppModel: ObservableObject {
         panel = nil
         renameId = nil
         leaveChrome()
+        // From the home page a canvas opens with the sidebar closed, whatever it was before.
+        if home {
+            cancelPeek()
+            sidebarPeek = false
+            sidebarOpen = false
+        }
         activeId = id
         canvas.isHidden = false
         withAnimation(Ease.popup(true, motion: motion)) { home = false }

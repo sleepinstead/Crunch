@@ -205,16 +205,14 @@ final class AppModel: ObservableObject {
         return homeSort == "name" ? list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : list
     }
 
-    /// A click on a canvas on the home page: picks it (⌘ adds or removes, ⇧ adds the run to it).
+    /// A click on a canvas on the home page adds it to the picked ones, or takes it out again
+    /// (⇧ adds the whole run from the last one clicked).
     func pickCanvas(_ id: String, _ mods: NSEvent.ModifierFlags) {
-        if mods.contains(.command) {
-            if homeSelection.contains(id) { homeSelection.remove(id) } else { homeSelection.insert(id) }
-        } else if mods.contains(.shift), let anchor = homeAnchor, let a = homeCanvases.firstIndex(where: { $0.id == anchor }), let b = homeCanvases.firstIndex(where: { $0.id == id }) {
+        if mods.contains(.shift), let anchor = homeAnchor, let a = homeCanvases.firstIndex(where: { $0.id == anchor }), let b = homeCanvases.firstIndex(where: { $0.id == id }) {
             homeSelection.formUnion(homeCanvases[min(a, b)...max(a, b)].map(\.id))
             return
-        } else {
-            homeSelection = [id]
         }
+        if homeSelection.contains(id) { homeSelection.remove(id) } else { homeSelection.insert(id) }
         homeAnchor = id
     }
     private(set) var homeAnchor: String?

@@ -13,6 +13,8 @@ struct HomeView: View {
     private static let margin: CGFloat = 32
 
     var body: some View {
+        // Filtered and sorted once per update, not once per use.
+        let canvases = model.homeCanvases
         ZStack(alignment: .top) {
             ground
             ScrollViewReader { proxy in
@@ -22,12 +24,12 @@ struct HomeView: View {
                         if model.homeLayout == "list" {
                             LazyVStack(spacing: 4) {
                                 NewCanvasRow()
-                                ForEach(model.homeCanvases) { CanvasRow(project: $0) }
+                                ForEach(canvases) { CanvasRow(project: $0) }
                             }
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24, alignment: .top)], alignment: .leading, spacing: 24) {
                                 NewCanvasCard()
-                                ForEach(model.homeCanvases) { CanvasCard(project: $0) }
+                                ForEach(canvases) { CanvasCard(project: $0) }
                             }
                         }
                     }
@@ -36,7 +38,7 @@ struct HomeView: View {
                     // A click between the cards finishes renaming and lets go of the picked ones.
                     .background(PressArea(onClick: { _, _ in model.window?.makeFirstResponder(nil); model.homeSelection = [] }))
                     .overlay(alignment: .top) {
-                        if model.homeCanvases.isEmpty && !model.homeQuery.isEmpty {
+                        if canvases.isEmpty && !model.homeQuery.isEmpty {
                             Text("No canvases match").font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text3).padding(.top, 140)
                         }
                     }
@@ -159,7 +161,7 @@ private struct NewCanvasRow: View {
         .buttonStyle(Plain(radius: Metric.Radius.group))
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.12), value: hover)
-        .focusItem("canvas-new-row", group: "canvases", radius: Metric.Radius.group, activate: { model.newBoard() })
+        .focusItem("canvas-new-row", group: Card.group, radius: Metric.Radius.group, activate: { model.newBoard() }, onKey: { Card.rows($0, "canvas-new-row", model.chrome) })
         .accessibilityLabel("New canvas")
     }
 }
@@ -196,6 +198,7 @@ private struct CanvasRow: View {
             }
             .buttonStyle(ChipStyle())
             .opacity(hover || picked ? 1 : 0)
+            .allowsHitTesting(hover || picked)
             .accessibilityLabel("More for \(project.name)")
         }
         .padding(.horizontal, 10).padding(.vertical, 8)
@@ -212,7 +215,14 @@ private struct CanvasRow: View {
         .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
         .onHover { hover = $0 }
         .animation(.easeOut(duration: 0.12), value: picked)
-        .focusItem("canvas-\(project.id)", label: project.name, showsTip: false, group: "canvases", radius: Metric.Radius.group, activate: { model.open(board: project.id) })
+        .focusItem("canvas-\(project.id)", label: project.name, showsTip: false, group: Card.group, radius: Metric.Radius.group, activate: { model.open(board: project.id) },
+                       onKey: { e in
+                           switch e.keyCode {
+                           case 120: model.renameId = project.id; return true  // F2
+                           case 51, 117: model.confirmDelete = project; return true  // Delete
+                           default: return Card.rows(e, "canvas-\(project.id)", model.chrome)
+                           }
+                       })
         .accessibilityElement(children: .combine)
         .accessibilityAddTraits(.isButton)
     }

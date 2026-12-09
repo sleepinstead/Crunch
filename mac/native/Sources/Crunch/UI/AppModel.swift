@@ -41,7 +41,10 @@ enum Placement { case cursor, center, screen(CGPoint), world(CGPoint) }
 /// The app: boards, settings, panels, dialogs, toasts, and what the canvas reports.
 @MainActor
 final class AppModel: ObservableObject {
-    @Published var projects: [Project] = []
+    @Published var projects: [Project] = [] {
+        // A deleted canvas is no longer picked on the home page.
+        didSet { if !homeSelection.isEmpty { homeSelection.formIntersection(projects.map(\.id)) } }
+    }
     @Published var activeId: String? {
         didSet { if let activeId { UserDefaults.standard.set(activeId, forKey: "crunch.activeProject") } }
     }

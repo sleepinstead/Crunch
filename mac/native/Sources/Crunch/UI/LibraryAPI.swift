@@ -135,7 +135,10 @@ enum LibraryAPI {
     /// The whole library (nil), or just these canvases.
     static func export(canvases ids: [String]? = nil, to dest: URL) async throws {
         var url = origin.appendingPathComponent(ids?.count == 1 ? "api/projects/\(ids![0])/export" : "api/export")
-        if let ids, ids.count > 1 { url = URL(string: url.absoluteString + "?ids=" + ids.joined(separator: ","))! }
+        if let ids, ids.count > 1, var c = URLComponents(url: url, resolvingAgainstBaseURL: false) {
+            c.queryItems = [URLQueryItem(name: "ids", value: ids.joined(separator: ","))]
+            url = c.url ?? url
+        }
         var req = URLRequest(url: url)
         req.timeoutInterval = 600
         let (tmp, response) = try await URLSession.shared.download(for: req)

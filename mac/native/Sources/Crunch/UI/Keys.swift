@@ -36,7 +36,7 @@ extension AppModel {
         if urlDialog != nil { urlDialog = nil; return }
         if showKeys { showKeys = false; return }
         if panel != nil { panel = nil; return }
-        if !home { cmd("escape") }
+        if home { homeSelection = [] } else { cmd("escape") }
     }
 
     /// Returns true when the key was used.

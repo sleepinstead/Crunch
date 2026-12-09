@@ -1,87 +1,81 @@
 # Crunch
 
-Crunch is a place to collect visual references. You paste or drop images onto an endless canvas, move them around
-until the board feels right, and keep each project on its own board. Everything stays on your computer: no account,
-no cloud, and it works offline.
+Crunch is a moodboard app for your Mac. Paste or drop images onto an endless canvas, arrange them however you like,
+and keep each project on its own canvas.
 
-Saving inspiration usually ends up as a folder of screenshots or a bookmarking site that holds your files for you.
-Crunch keeps the originals in a folder you control and gives you a proper canvas to arrange them on.
+Everything stays on your Mac. There's no account, nothing is uploaded, and it works offline.
 
-![A Crunch Board](design/main.png)
+![A Crunch canvas](design/main.png)
 
-## What it does
+## Download
 
-- **Paste anything.** Copy an image, an image link or a web page and press ⌘V. Crunch downloads the full file, so
-  GIFs stay animated and nothing breaks when the original site goes away.
-- **Arrange like a design tool.** Move, resize and rotate images. Things snap to each other's edges and to even
-  spacing as you drag.
-- **Layers and groups.** Group related images, name them, lock or hide them from the Layers panel in the
-  sidebar. Press ⌘S to show or hide the sidebar, or rest the pointer on the window's left edge to bring it out.
-- **Text and sticky notes.** Add a few words next to your references, or press N for a sticky note.
-- **A canvas for every project.** They all live on the home page. Each has its own background and
-  pattern. The sidebar’s home button takes you back.
-- **Recently deleted.** Deleted images and notes wait there until you restore them or clear them out.
-- **Export and import.** Save a canvas, or your whole library, as a single `.crunch` file and bring it back on any machine.
+1. Download the latest `Crunch-<version>.dmg` from the [releases page](https://github.com/sleepinstead/Crunch/releases/latest)
+   or the [Crunch website](https://crunchdesign.pages.dev/).
+2. Open it and drag Crunch into **Applications**.
+3. Open Crunch. The first time, macOS asks if you're sure, because Crunch isn't signed by Apple yet. Go to
+   **System Settings › Privacy & Security** and click **Open Anyway**.
 
-## Install
+Crunch updates itself after that. It needs macOS 13 or later.
 
-Download `Crunch-<version>.dmg` from the [latest release](https://github.com/sleepinstead/Crunch/releases/latest)
-(or [Crunch](https://crunchdesign.pages.dev/)), open it and drag Crunch into Applications. Crunch isn't
-signed with an Apple Developer ID yet, so the first time you open it macOS asks you to confirm: open System
-Settings › Privacy & Security and click **Open Anyway**. Updates after that install from inside the app.
+## What you can do
 
-## Project layout
+- **Paste anything.** Copy an image, an image link or a web page and press ⌘V. Crunch saves the full original file,
+  so GIFs keep moving and nothing breaks if the website goes away.
+- **Arrange freely.** Move, resize and rotate images. They snap to each other's edges as you drag.
+- **Group and organise.** Group images, name them, lock or hide them from the sidebar (⌘S).
+- **Add words.** Write text next to your images, or press N for a sticky note.
+- **Pick colours.** Select images to see their colour palette, and click a colour to copy it.
+- **Present.** Show a canvas full screen with nothing else on it (⇧⌘P).
+- **Share.** Export the selection or a whole canvas as a PNG or PDF.
 
-- `mac/` the Mac app: native Swift (AppKit and SwiftUI) with a local library in Rust
-- `design/` the logo and app icon sources
+![The home page, with every canvas](design/home.png)
 
-## Getting started
+## Your canvases
 
-Crunch is a Mac app (macOS 13 or later). To build it you need the Xcode Command Line Tools and Rust; Node.js is
-only used for the API tests.
+Every canvas lives on the home page (⌘↑). From there you can:
 
-```bash
-cd mac
-npm install      # test tools only
-npm run dev      # builds a development copy and opens it with a throwaway library
-npm run build    # makes Crunch.app and Crunch.dmg in target/native
-npm test         # Rust and API tests
-```
+- Search them by name (⌘F) and sort them by recent, name, oldest, or your own order.
+- Switch between a grid and a list.
+- Click canvases to select them, then export, duplicate or delete them together. Double-click to open one.
+- Drag a canvas to reorder it, or drag it into the Finder to save a copy.
 
-The first time, a quick tour shows you around; you can see it again from Settings › Help. `mac/README.md` has the details: testing, the library format, icons and releases.
+Deleted something by mistake? Images and notes wait in **Recently deleted** until you restore them, and a
+deleted canvas can be brought back with **Undo**.
 
-## Everyday shortcuts
+## Shortcuts
 
 | Shortcut | What it does |
 |---|---|
 | ⌘V | Paste images or links |
-| Space + drag, or scroll | Move around the canvas |
+| Space + drag, or scroll | Move around |
 | ⌘ + scroll, or pinch | Zoom |
 | ⌘S | Show or hide the sidebar |
-| ⌘G / ⇧⌘G | Group / ungroup |
 | N | Add a sticky note |
+| ⌘G / ⇧⌘G | Group / ungroup |
 | ⌘D | Duplicate |
 | ⌘Z / ⇧⌘Z | Undo / redo |
-| ⌥1–9 | Open a canvas |
-| ? | Show every shortcut |
+| ⌘F | Search your canvases |
+| ⇧⌘P | Present |
+| ? | See every shortcut |
 
-Right-click a canvas on the home page to rename, duplicate or delete it. ⌘↑ goes home.
+You can change any shortcut in **Settings › Shortcuts**.
 
-## Where your files live
+## Your files
 
-Everything is saved in `~/Library/Application Support/Crunch` (File › Show Library in Finder):
+Your library is a normal folder on your Mac: `~/Library/Application Support/Crunch`
+(**File › Show Library in Finder**). Crunch keeps a daily backup there too.
 
-- `crunch.db` holds your boards, layers and settings.
-- `images/` holds the image files themselves. The same image added twice is only stored once.
-- `backups/` keeps a daily copy of the database, plus any image you delete for good, for two weeks.
+To move to another Mac, use **Settings › Library › Export everything**, then **Import** on the other Mac. Importing
+adds canvases next to the ones you have and never replaces anything.
 
-To move your library, use **Settings › Library › Export**, then **Import** on the other machine. Importing adds
-boards next to the ones you already have and never overwrites anything.
+![Settings, Library page](design/settings.png)
 
-![Crunch Settings](design/settings.png)
+## Privacy
 
-## A few more things
+Crunch only goes online to download an image you added from a link, and to check for new versions (you can turn
+that off in **Settings › General**). No account, no tracking, no data sent anywhere.
 
-- Crunch works fully offline. It only goes online when you add an image from a link, and to check
-  GitHub for new versions and download them (turn that off in Settings › General). No account, no telemetry.
-- Its library server listens only on this Mac (127.0.0.1); other machines can't reach it.
+## For developers
+
+Crunch is built with Swift and Rust. See [`mac/README.md`](mac/README.md) to build it, run the tests or make a
+release.

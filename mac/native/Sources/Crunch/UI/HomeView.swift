@@ -69,7 +69,6 @@ struct HomeView: View {
             WindowDragArea()
             HStack(spacing: 2) {
                 TrafficLights()
-                BrandMark(dark: t.dark, size: 28).padding(.leading, 18).allowsHitTesting(false)
                 Spacer()
                 SearchBox()
                 Button(action: model.exportSelectedCanvases) {

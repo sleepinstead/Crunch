@@ -288,6 +288,7 @@ final class AppModel: ObservableObject {
             sidebarOpen = false
         }
         homeSelection = []
+        if id != activeId { endPresent() }
         activeId = id
         canvas.isHidden = false
         withAnimation(Ease.popup(true, motion: motion)) { home = false }
@@ -299,6 +300,7 @@ final class AppModel: ObservableObject {
     /// Back to the home page. What was being done on the canvas is finished and saved.
     func goHome() {
         guard !home, !modalOpen, !tour else { return }
+        endPresent()
         canvas.command("escape", [:])
         canvas.finishEdit()
         canvas.command("textTool", ["on": false])
@@ -316,8 +318,17 @@ final class AppModel: ObservableObject {
         withAnimation(Ease.popup(true, motion: motion)) { home = true }
         window?.makeFirstResponder(nil)
         // Once the last changes are written, so its picture shows them.
-        Saver.shared.save([:]) { [weak self] _ in self?.refreshPreviews() }
+        Saver.shared.save([:]) { [weak self] _ in self?.refreshPreviews(); self?.refreshImageCounts() }
         DispatchQueue.main.asyncAfter(deadline: .now() + 1) { [weak self] in if self?.home == true { self?.canvas.isHidden = true } }
+    }
+
+    /// Image counts for the home page's list, once the canvas's changes are saved (only those:
+    /// everything else here is newer than the library's copy may be).
+    func refreshImageCounts() {
+        Task {
+            guard let fresh = try? await LibraryAPI.projects() else { return }
+            for p in fresh { if let i = projects.firstIndex(where: { $0.id == p.id }), projects[i].imageCount != p.imageCount { projects[i].imageCount = p.imageCount } }
+        }
     }
 
     func refreshPreviews() {
@@ -476,7 +487,8 @@ final class AppModel: ObservableObject {
     func duplicate(board id: String) {
         Task {
             do {
-                let p = try await LibraryAPI.duplicateProject(id)
+                var p = try await LibraryAPI.duplicateProject(id)
+                p.imageCount = projects.first { $0.id == id }?.imageCount
                 withAnimation(Ease.popup(true, motion: motion)) { projects.append(p) }
                 refreshPreviews()
             } catch { toast("Couldn’t duplicate", error: true) }
@@ -486,6 +498,8 @@ final class AppModel: ObservableObject {
     /// Delete canvases; a toast offers to bring them back.
     func delete(boards targets: [Project]) {
         Task {
+            // Layers deleted before this (already in Recently deleted) stay there on Undo.
+            let since = Date().timeIntervalSince1970 * 1000 - 2000
             var gone: [Project] = []
             for target in targets {
                 do {
@@ -499,13 +513,13 @@ final class AppModel: ObservableObject {
             withAnimation(Ease.popup(true, motion: motion)) { projects.removeAll { ids.contains($0.id) } }
             if let a = activeId, ids.contains(a) { activeId = recent.first?.id }
             refreshPreviews()
-            toast(gone.count == 1 ? "Deleted" : "Deleted \(gone.count)", action: ("Undo", { [weak self] in self?.undoDelete(gone) }))
+            toast(gone.count == 1 ? "Deleted" : "Deleted \(gone.count)", action: ("Undo", { [weak self] in self?.undoDelete(gone, since: since) }))
         }
     }
 
     /// Brings deleted canvases back as they were: the same look and view, their layers restored
     /// from Recently deleted.
-    private func undoDelete(_ gone: [Project]) {
+    private func undoDelete(_ gone: [Project], since: Double) {
         Task {
             do {
                 let trash = try await LibraryAPI.trash()
@@ -514,7 +528,7 @@ final class AppModel: ObservableObject {
                     fields["look"] = CanvasLook.json(strength: p.look?.strength ?? 1)
                     let back = try await LibraryAPI.createProject(fields)
                     try await LibraryAPI.updateProject(back.id, ["view": ["x": p.view.x, "y": p.view.y, "zoom": p.view.zoom]])
-                    let layers = trash.filter { $0.projectId == p.id }.map(\.id)
+                    let layers = trash.filter { $0.projectId == p.id && $0.deletedAt >= since }.map(\.id)
                     if !layers.isEmpty { _ = try await LibraryAPI.restore(layers, fallback: back.id) }
                 }
                 await loadProjects()

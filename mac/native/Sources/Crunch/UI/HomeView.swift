@@ -157,7 +157,7 @@ private struct ListHeader: View {
                 .padding(.leading, 58)
             Spacer(minLength: 12)
             Text("Images").frame(width: Self.images, alignment: .trailing).foregroundStyle(t.text3)
-            column("Last used", on: model.homeSort != "name", arrow: model.homeSort == "oldest" ? "ArrowUp" : "ArrowDown") {
+            column("Last used", on: model.homeSort == "recent" || model.homeSort == "oldest", arrow: model.homeSort == "oldest" ? "ArrowUp" : "ArrowDown") {
                 model.homeSort = model.homeSort == "recent" ? "oldest" : "recent"
             }
             .frame(width: Self.used, alignment: .trailing)
@@ -533,6 +533,7 @@ private struct CanvasDragArea: NSViewRepresentable {
             guard hypot(b.x - a.x, b.y - a.y) >= 5 else { return }
             self.down = nil
             let provider = CanvasFile(project: area.project)
+            dragging = provider
             let item = NSDraggingItem(pasteboardWriter: provider)
             let side: CGFloat = 96
             let picture = area.image.map { NSImage(cgImage: $0, size: NSSize(width: side, height: side)) } ?? NSImage(size: NSSize(width: side, height: side))
@@ -557,7 +558,11 @@ private struct CanvasDragArea: NSViewRepresentable {
         }
         func draggingSession(_ s: NSDraggingSession, endedAt p: NSPoint, operation: NSDragOperation) {
             area?.model.homeDropTarget = nil
+            // Not dropped in the Finder: no file will be asked for.
+            if operation != .copy { dragging?.done() }
+            dragging = nil
         }
+        private var dragging: CanvasFile?
 
         // Dropping another canvas here: it takes this one's place.
         private func dragged(_ info: NSDraggingInfo) -> String? {
@@ -596,6 +601,8 @@ private final class CanvasFile: NSFilePromiseProvider, NSFilePromiseProviderDele
         Self.live.insert(self)
     }
 
+    func done() { Self.live.remove(self) }
+
     override func writableTypes(for pasteboard: NSPasteboard) -> [NSPasteboard.PasteboardType] {
         [.crunchCanvas] + super.writableTypes(for: pasteboard)
     }
@@ -611,7 +618,7 @@ private final class CanvasFile: NSFilePromiseProvider, NSFilePromiseProviderDele
         let id = project.id
         Task {
             do { try await LibraryAPI.export(canvases: [id], to: url); completionHandler(nil) } catch { completionHandler(error) }
-            await MainActor.run { _ = Self.live.remove(self) }
+            await MainActor.run { self.done() }
         }
     }
 }

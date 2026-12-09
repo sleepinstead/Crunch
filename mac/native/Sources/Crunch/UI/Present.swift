@@ -7,7 +7,8 @@ extension AppModel {
 
     /// The canvas alone, full screen: no sidebar, dock or logo. Escape (or leaving full screen) stops.
     func present() {
-        guard !home, !presenting, let w = window else { return }
+        if presenting { endPresent(); return }
+        guard !home, let w = window else { return }
         dismissTransient()
         panel = nil
         cancelPeek()

@@ -331,6 +331,7 @@ enum TestScript {
             "menu": m.menu?.kind ?? "",
             "popover": m.popover ?? "",
             "sidebar": m.sidebarOpen,
+            "presenting": m.presenting,
             "homeSelection": m.homeSelection.count,
             "homeShown": m.homeCanvases.map(\.name),
             "toasts": m.toasts.map(\.text),

@@ -94,12 +94,25 @@ struct RootView: View {
         }
         // System pieces (scrollbars, text selection, the traffic lights, sheets) follow the
         // interface's tone rather than the Mac's appearance.
-        .onAppear { model.window?.appearance = NSAppearance(named: tone.dark ? .darkAqua : .aqua) }
-        .onChange(of: tone.dark) { dark in model.window?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
+        // The window's own background shows along its top edge: the same colour as what's behind.
+        .onAppear { model.window?.backgroundColor = NSColor(Color.hex(edgeColor)) }
+        .onChange(of: edgeColor) { c in model.window?.backgroundColor = NSColor(Color.hex(c)) }
+        // The window's edge (macOS draws a light rim round dark windows, a top highlight on light
+        // ones) follows what fills it: the canvas, or the home page.
+        .onAppear { model.window?.appearance = NSAppearance(named: frameDark ? .darkAqua : .aqua) }
+        .onChange(of: frameDark) { dark in model.window?.appearance = NSAppearance(named: dark ? .darkAqua : .aqua) }
         .environment(\.tone, tone)
         .environment(\.motion, model.motion)
         .font(.jakarta(TypeSize.body, 500))
         .foregroundStyle(tone.text)
+    }
+
+    private var frameDark: Bool { Colors.isDark(edgeColor) }
+
+    private var edgeColor: String {
+        let ground = model.tone.dark ? "#191919" : "#F7F7F6"
+        guard !model.home, let c = model.active?.bgColor, Colors.rgb(c) != nil else { return ground }
+        return c
     }
 
     /// Messages' and the update box's distance from the right: beside Recently deleted while it's open.

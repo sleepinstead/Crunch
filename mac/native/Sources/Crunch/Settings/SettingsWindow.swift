@@ -7,6 +7,17 @@ enum SettingsPage: String, CaseIterable, Identifiable {
     case general, appearance, canvas, images, shortcuts, library
     var id: String { rawValue }
     var title: String { rawValue.capitalized }
+    /// The sidebar tile's colour.
+    var tile: Color {
+        switch self {
+        case .general: return .gray
+        case .appearance: return .indigo
+        case .canvas: return .orange
+        case .images: return .blue
+        case .shortcuts: return Color(white: 0.45)
+        case .library: return .brown
+        }
+    }
     var symbol: String {
         switch self {
         case .general: return "gearshape"
@@ -27,6 +38,17 @@ final class SettingsNav: ObservableObject {
     @Published private(set) var page: SettingsPage
     @Published var query = ""
     @Published var filter = Filter.all
+    /// The sidebar's search (every setting), and the row it last took you to.
+    @Published var find = ""
+    @Published var highlight: String?
+
+    /// A search result: its page, its row flashing for a moment.
+    func open(_ e: SettingsEntry) {
+        go(e.page)
+        if e.page == .shortcuts { query = e.title }
+        highlight = e.title
+        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in if self?.highlight == e.title { self?.highlight = nil } }
+    }
     private(set) var back: [SettingsPage] = []
     private(set) var forward: [SettingsPage] = []
     /// What the buttons and panels on the pages attach their sheets to.
@@ -238,12 +260,39 @@ private extension NSToolbarItem.Identifier {
 private struct SettingsSidebar: View {
     @EnvironmentObject var nav: SettingsNav
     var body: some View {
-        List(selection: Binding(get: { Optional(nav.page) }, set: { if let p = $0 { nav.go(p) } })) {
-            ForEach(SettingsPage.allCases) { p in
-                Label(p.title, systemImage: p.symbol).listItemTint(.monochrome).tag(p)
+        VStack(spacing: 0) {
+            SettingsSearchField(text: $nav.find).padding(.horizontal, 10).padding(.top, 2).padding(.bottom, 6)
+            if nav.find.trimmingCharacters(in: .whitespaces).isEmpty {
+                List(selection: Binding(get: { Optional(nav.page) }, set: { if let p = $0 { nav.go(p) } })) {
+                    ForEach(SettingsPage.allCases) { p in
+                        // As in System Settings: a white symbol on a coloured tile.
+                        Label { Text(p.title) } icon: { SettingsIcon(symbol: p.symbol, color: p.tile, size: 20) }
+                            .tag(p)
+                    }
+                }
+                .listStyle(.sidebar)
+            } else {
+                let found = SettingsEntry.matching(nav.find)
+                List {
+                    ForEach(found) { e in
+                        Button { nav.open(e) } label: {
+                            HStack(spacing: 7) {
+                                SettingsIcon(symbol: e.symbol, color: e.page.tile, size: 20)
+                                VStack(alignment: .leading, spacing: 1) {
+                                    Text(e.title).lineLimit(1)
+                                    Text(e.page.title).font(.caption).foregroundStyle(.secondary)
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .listStyle(.sidebar)
+                .overlay { if found.isEmpty { Text("No Results").foregroundStyle(.secondary) } }
             }
         }
-        .listStyle(.sidebar)
     }
 }
 
@@ -262,6 +311,7 @@ private struct SettingsContent: View {
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .environment(\.settingsHighlight, nav.highlight)
         .modifier(AccentTint(hex: model.settings.accent))
     }
 }

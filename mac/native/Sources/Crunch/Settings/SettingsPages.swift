@@ -7,11 +7,12 @@ import SwiftUI
 struct SettingsIcon: View {
     let symbol: String
     let color: Color
+    var size: CGFloat = 22
     var body: some View {
-        RoundedRectangle(cornerRadius: 5.5, style: .continuous)
+        RoundedRectangle(cornerRadius: size / 4, style: .continuous)
             .fill(color.gradient)
-            .frame(width: 22, height: 22)
-            .overlay(Image(systemName: symbol).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.white))
+            .frame(width: size, height: size)
+            .overlay(Image(systemName: symbol).font(.system(size: size * 0.52, weight: .semibold)).foregroundStyle(.white))
             .accessibilityHidden(true)
     }
 }
@@ -22,6 +23,7 @@ struct SettingsLabel: View {
     var text: String?
     let symbol: String
     let color: Color
+    @Environment(\.settingsHighlight) private var highlight
 
     init(_ title: String, _ text: String? = nil, _ symbol: String, _ color: Color) {
         self.title = title
@@ -31,6 +33,7 @@ struct SettingsLabel: View {
     }
 
     var body: some View {
+        let lit = highlight != nil && (highlight == title || (highlight == "Check for Updates" && title.hasPrefix("Crunch ")))
         HStack(spacing: 9) {
             SettingsIcon(symbol: symbol, color: color)
             VStack(alignment: .leading, spacing: 1) {
@@ -38,6 +41,9 @@ struct SettingsLabel: View {
                 if let text { Text(text).font(.subheadline).foregroundStyle(.secondary) }
             }
         }
+        // Found by the search: a soft flash round it.
+        .background(RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(lit ? 0.18 : 0)).padding(-4))
+        .animation(.easeOut(duration: 0.35), value: lit)
     }
 }
 

@@ -21,6 +21,7 @@ struct HomeView: View {
                         FilterRow()
                         if model.homeLayout == "list" {
                             LazyVStack(spacing: 4) {
+                                NewCanvasRow()
                                 ForEach(model.homeCanvases) { CanvasRow(project: $0) }
                             }
                         } else {
@@ -133,6 +134,33 @@ private struct FilterRow: View {
             .accessibilityLabel(label)
             .accessibilityAddTraits(on ? [.isSelected] : [])
         }
+    }
+}
+
+/// The list's first row: makes a new canvas, as the big plus does in the grid.
+private struct NewCanvasRow: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
+    @State private var hover = false
+    var body: some View {
+        Button { model.newBoard() } label: {
+            HStack(spacing: 14) {
+                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hover ? t.surfaceHover : t.surface)
+                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(hover ? t.borderStrong : t.border, lineWidth: 1))
+                    .overlay(Icon("Plus", size: 20).foregroundStyle(hover ? t.text : t.text3))
+                    .frame(width: 44, height: 44)
+                Text("New canvas").font(.jakarta(TypeSize.body, 600)).foregroundStyle(hover ? t.text : t.text2)
+                Spacer()
+            }
+            .padding(.horizontal, 10).padding(.vertical, 8)
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(hover ? t.surfaceHover : .clear))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Plain(radius: Metric.Radius.group))
+        .onHover { hover = $0 }
+        .animation(.easeOut(duration: 0.12), value: hover)
+        .focusItem("canvas-new-row", group: "canvases", radius: Metric.Radius.group, activate: { model.newBoard() })
+        .accessibilityLabel("New canvas")
     }
 }
 

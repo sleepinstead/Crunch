@@ -291,7 +291,10 @@ private struct SearchBox: View {
             Icon("Search", size: 14).foregroundStyle(t.text3)
             DialogField(placeholder: "Search canvases", accessibilityName: "Search canvases", text: $model.homeQuery, focused: $focused, tone: t,
                         onSubmit: {}, onCancel: { model.homeQuery = ""; model.window?.makeFirstResponder(nil) })
-            if !model.homeQuery.isEmpty {
+            if model.homeQuery.isEmpty {
+                // Its shortcut, until it has the keyboard.
+                if !focused, let k = model.key("search") { Kbd(text: k).accessibilityHidden(true).padding(.trailing, 4) }
+            } else {
                 Button { model.homeQuery = "" } label: { Icon("X", size: 13).foregroundStyle(t.text3).frame(width: 20, height: 20).contentShape(Rectangle()) }
                     .buttonStyle(Plain(radius: 6))
                     .accessibilityLabel("Clear search")

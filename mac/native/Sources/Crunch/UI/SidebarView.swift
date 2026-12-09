@@ -492,7 +492,7 @@ struct DesignTab: View {
             }
             if !images.isEmpty {
                 section {
-                    label("Colours")
+                    label("Palette")
                     PaletteRow(sources: Array(Set(images.map(\.src))).sorted())
                 }
             }

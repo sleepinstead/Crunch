@@ -4,7 +4,7 @@ import SwiftUI
 /// The main colours of some images: small copies are counted by colour, close colours are
 /// merged, and the most common distinct ones are kept.
 enum Palette {
-    static func colors(of images: [CGImage], count: Int = 6) -> [String] {
+    static func colors(of images: [CGImage], count: Int = 8) -> [String] {
         let side = 40
         var bins: [Int: (n: Int, r: Int, g: Int, b: Int)] = [:]
         guard let space = CGColorSpace(name: CGColorSpace.sRGB) else { return [] }
@@ -40,9 +40,9 @@ struct PaletteRow: View {
     @State private var colors: [String] = []
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 5) {
             ForEach(colors, id: \.self) { hex in Chip(hex: hex) { copy(hex) } }
-            if colors.isEmpty { Text("…").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).frame(height: 28) }
+            if colors.isEmpty { Text("…").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).frame(height: 26) }
         }
         .task(id: sources) {
             let srcs = sources
@@ -64,9 +64,9 @@ struct PaletteRow: View {
         @State private var hover = false
         var body: some View {
             Button(action: action) {
-                RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(Color.hex(hex))
-                    .overlay(RoundedRectangle(cornerRadius: Metric.Radius.sm).strokeBorder(Color(white: 0.5, opacity: hover ? 0.5 : 0.25), lineWidth: 1))
-                    .frame(maxWidth: .infinity).frame(height: 28)
+                RoundedRectangle(cornerRadius: 7, style: .continuous).fill(Color.hex(hex))
+                    .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(Color(white: 0.5, opacity: hover ? 0.5 : 0.25), lineWidth: 1))
+                    .frame(width: 26, height: 26)
                     .scaleEffect(hover ? 1.06 : 1)
                     .contentShape(Rectangle())
             }

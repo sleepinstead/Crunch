@@ -336,16 +336,6 @@ private struct CanvasCard: View {
             .overlay {
                 if picked { shape.strokeBorder(t.accent, lineWidth: 2.5).allowsHitTesting(false) }
             }
-            .overlay(alignment: .topLeading) {
-                if picked {
-                    Icon("Check", size: 12).foregroundStyle(t.accentText)
-                        .frame(width: 22, height: 22)
-                        .background(Circle().fill(t.accent))
-                        .padding(10)
-                        .allowsHitTesting(false)
-                        .transition(.scale(scale: 0.6).combined(with: .opacity))
-                }
-            }
             .animation(.easeOut(duration: 0.12), value: picked)
             .overlay(alignment: .bottomLeading) { FocusReader(id: key) { focused, visible in caption.opacity(lit || (focused && visible) ? 1 : 0) } }
             .overlay(alignment: .topTrailing) {

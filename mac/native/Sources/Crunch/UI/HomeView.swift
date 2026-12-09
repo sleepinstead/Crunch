@@ -50,6 +50,7 @@ struct HomeView: View {
             WindowDragArea()
             HStack(spacing: 2) {
                 TrafficLights()
+                BrandMark(dark: t.dark, size: 28).padding(.leading, 18).allowsHitTesting(false)
                 Spacer()
                 SearchBox()
                 Segmented(options: [SegOption(id: "recent", label: "Recent"), SegOption(id: "name", label: "Name")], selection: model.homeSort, compact: true) { s in

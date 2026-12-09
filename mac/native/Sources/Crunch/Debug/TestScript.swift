@@ -187,7 +187,7 @@ enum TestScript {
             model.paste(at: .center, from: pb)
             pb.releaseGlobally()
         case "export":
-            do { try await LibraryAPI.export(canvas: args.count > 2 ? model.projects[Int(args[2]) ?? 0].id : nil, to: URL(fileURLWithPath: arg)); print("EXPORTED \(arg)") } catch { print("EXPORT FAILED \(error)") }
+            do { try await LibraryAPI.export(canvases: args.count > 2 ? args.dropFirst(2).map { model.projects[Int($0) ?? 0].id } : nil, to: URL(fileURLWithPath: arg)); print("EXPORTED \(arg)") } catch { print("EXPORT FAILED \(error)") }
         case "import":
             await model.importBackup(URL(fileURLWithPath: arg))
         case "ax":
@@ -323,6 +323,8 @@ enum TestScript {
             "menu": m.menu?.kind ?? "",
             "popover": m.popover ?? "",
             "sidebar": m.sidebarOpen,
+            "homeSelection": m.homeSelection.count,
+            "homeShown": m.homeCanvases.map(\.name),
             "toasts": m.toasts.map(\.text),
             "tour": m.tour,
             "keys": m.showKeys,

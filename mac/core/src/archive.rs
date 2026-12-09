@@ -74,10 +74,12 @@ pub fn manifest(conn: &Connection) -> Result<Value> {
     }))
 }
 
-/// One canvas and what is on it, with only the images it uses: no settings, nothing deleted.
-pub fn canvas_manifest(conn: &Connection, project: &str) -> Result<Value> {
+/// Some canvases and what is on them, with only the images they use: no settings, nothing deleted.
+pub fn canvas_manifest(conn: &Connection, projects: &[String]) -> Result<Value> {
+    let list = serde_json::to_string(projects).unwrap_or_else(|_| "[]".into());
     let rows = |sql: &str| -> Result<Value> {
-        Ok(Value::Array(query_maps(conn, sql, [project])?.into_iter().map(Value::Object).collect()))
+        let sql = sql.replace("= ?", "IN (SELECT value FROM json_each(?1))");
+        Ok(Value::Array(query_maps(conn, &sql, [&list])?.into_iter().map(Value::Object).collect()))
     };
     Ok(json!({
         "format": ARCHIVE_FORMAT,

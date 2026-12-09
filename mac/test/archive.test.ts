@@ -125,6 +125,15 @@ test('exporting one canvas leaves everything else out', async () => {
     assert.equal(items.find((i: { kind: string }) => i.kind === 'text').note.color, 'blue');
 
     assert.equal((await a.call('GET', '/api/projects/nope/export')).status, 404);
+
+    const both = await a.call('GET', `/api/export?ids=${one},${other}`);
+    assert.equal(both.status, 200);
+    assert.ok(!Buffer.from(both.data).includes('#FF0000'));
+    const r2 = await b.call('POST', '/api/import', both.data, { 'Content-Type': 'application/x-tar' });
+    assert.equal(r2.status, 200, JSON.stringify(r2.data));
+    assert.deepEqual([r2.data.projects, r2.data.items, r2.data.images], [2, 3, 2]);
+    assert.equal((await a.call('GET', `/api/export?ids=${one},nope`)).status, 404);
+    assert.equal((await a.call('GET', '/api/export?ids=')).status, 400);
   } finally {
     await a.stop();
     await b.stop();

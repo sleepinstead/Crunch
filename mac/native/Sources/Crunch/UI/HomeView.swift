@@ -19,12 +19,17 @@ struct HomeView: View {
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24, alignment: .top)], alignment: .leading, spacing: 24) {
                         NewCanvasCard()
-                        ForEach(model.recent) { CanvasCard(project: $0) }
+                        ForEach(model.homeCanvases) { CanvasCard(project: $0) }
                     }
                     .padding(.horizontal, Self.margin).padding(.top, 96).padding(.bottom, 56)
                     .frame(maxWidth: .infinity, minHeight: size.height, alignment: .topLeading)
-                    // A click between the cards finishes renaming.
-                    .background(PressArea(onClick: { _, _ in model.window?.makeFirstResponder(nil) }))
+                    // A click between the cards finishes renaming and lets go of the picked ones.
+                    .background(PressArea(onClick: { _, _ in model.window?.makeFirstResponder(nil); model.homeSelection = [] }))
+                    .overlay(alignment: .top) {
+                        if model.homeCanvases.isEmpty && !model.homeQuery.isEmpty {
+                            Text("No canvases match").font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text3).padding(.top, 140)
+                        }
+                    }
                 }
                 .onAppear { model.chrome.reveal = { id in withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) } } }
                 .onDisappear { model.chrome.reveal = nil }
@@ -46,6 +51,20 @@ struct HomeView: View {
             HStack(spacing: 2) {
                 TrafficLights()
                 Spacer()
+                SearchBox()
+                Segmented(options: [SegOption(id: "recent", label: "Recent"), SegOption(id: "name", label: "Name")], selection: model.homeSort, compact: true) { s in
+                    withAnimation(.easeOut(duration: 0.2)) { model.homeSort = s }
+                }
+                .environment(\.controlLabel, "Sort")
+                .fixedSize()
+                .padding(.leading, 8)
+                Button(action: model.exportSelectedCanvases) {
+                    Label { Text(model.homeSelection.count > 1 ? "Export \(model.homeSelection.count)" : "Export") } icon: { Icon("Download", size: 14) }
+                }
+                .labelStyle(TightLabel())
+                .buttonStyle(BtnStyle(kind: .secondary, small: true))
+                .disabled(model.homeSelection.isEmpty)
+                .padding(.horizontal, 8)
                 IconButton(icon: "Archive", on: model.panel == "trash", tip: "Recently deleted") { model.toggle(panel: "trash") }.anchor("open:trash")
                 IconButton(icon: "Settings", tip: "Settings", tipKey: model.key("settings")) { model.openSettings() }
             }
@@ -53,6 +72,30 @@ struct HomeView: View {
         }
         // The same room above and below the buttons, which stay where the sidebar has them.
         .frame(height: SidebarView.headerHeight + 2 * SidebarView.top)
+    }
+}
+
+/// Finds canvases by name as you type.
+private struct SearchBox: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
+    @State private var focused = false
+    var body: some View {
+        HStack(spacing: 6) {
+            Icon("Search", size: 14).foregroundStyle(t.text3)
+            DialogField(placeholder: "Search canvases", accessibilityName: "Search canvases", text: $model.homeQuery, focused: $focused, tone: t,
+                        onSubmit: {}, onCancel: { model.homeQuery = ""; model.window?.makeFirstResponder(nil) })
+            if !model.homeQuery.isEmpty {
+                Button { model.homeQuery = "" } label: { Icon("X", size: 13).foregroundStyle(t.text3).frame(width: 20, height: 20).contentShape(Rectangle()) }
+                    .buttonStyle(Plain(radius: 6))
+                    .accessibilityLabel("Clear search")
+            }
+        }
+        .padding(.leading, 10).padding(.trailing, 4)
+        .frame(width: 240, height: Metric.small)
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .circular).fill(t.surfaceSunk))
+        .insetRing(focused ? t.accent : t.border, radius: Metric.Radius.field)
+        .focusItem("home-search", ring: false, onFocus: { focused = true }, focusedNow: focused)
     }
 }
 
@@ -118,6 +161,7 @@ private struct CanvasCard: View {
         return Color(.sRGB, red: mix(c.0), green: mix(c.1), blue: mix(c.2))
     }
     private var key: String { "canvas-\(project.id)" }
+    private var picked: Bool { model.homeSelection.contains(project.id) }
     private var menuOpen: Bool { model.menu?.kind == "card" && model.menu?.projectId == project.id }
     private func menu(_ p: CGPoint) { model.menu = ContextMenuState(point: p, world: .zero, kind: "card", projectId: project.id) }
 
@@ -168,10 +212,26 @@ private struct CanvasCard: View {
             .elevation(.panel, dark: t.dark, on: lit)
             .allowsHitTesting(false)
             // The card's own clicks; the ⋯ button above keeps its own.
-            .background(PressArea(onClick: { _, _ in
-                // While its name is being typed, a click finishes that.
-                if model.renameId == project.id { model.window?.makeFirstResponder(nil) } else { model.open(board: project.id) }
+            .background(PressArea(onClick: { count, mods in
+                // While its name is being typed, a click finishes that. One click picks, two open.
+                if model.renameId == project.id { model.window?.makeFirstResponder(nil) }
+                else if count >= 2 { model.open(board: project.id) }
+                else { model.pickCanvas(project.id, mods) }
             }, onMenu: menu))
+            .overlay {
+                if picked { shape.strokeBorder(t.accent, lineWidth: 2.5).allowsHitTesting(false) }
+            }
+            .overlay(alignment: .topLeading) {
+                if picked {
+                    Icon("Check", size: 12).foregroundStyle(t.accentText)
+                        .frame(width: 22, height: 22)
+                        .background(Circle().fill(t.accent))
+                        .padding(10)
+                        .allowsHitTesting(false)
+                        .transition(.scale(scale: 0.6).combined(with: .opacity))
+                }
+            }
+            .animation(.easeOut(duration: 0.12), value: picked)
             .overlay(alignment: .bottomLeading) { FocusReader(id: key) { focused, visible in caption.opacity(lit || (focused && visible) ? 1 : 0) } }
             .overlay(alignment: .topTrailing) {
                 if lit {

@@ -10,7 +10,7 @@ use crate::error::{HttpError, Result};
 use crate::fetch::fetch_image;
 use crate::util::*;
 use axum::body::{Body, Bytes};
-use axum::extract::{Path as UrlPath, Request, State};
+use axum::extract::{Path as UrlPath, RawQuery, Request, State};
 use axum::http::{header, HeaderMap, HeaderValue, Method, StatusCode};
 use axum::middleware::{self, Next};
 use axum::response::{IntoResponse, Response};
@@ -1086,9 +1086,28 @@ impl Write for ChannelWriter {
     }
 }
 
-async fn export(State(st): State<AppState>) -> Result<Response> {
-    let m = st.db(|c, _| manifest(c)).await?;
-    Ok(send_archive(st, m, &format!("crunch-backup-{}", iso_day())))
+/// The whole library, or with `?ids=a,b` just those canvases.
+async fn export(State(st): State<AppState>, RawQuery(q): RawQuery) -> Result<Response> {
+    let ids = q.as_deref().and_then(|q| q.split('&').find_map(|p| p.strip_prefix("ids=")));
+    let Some(ids) = ids else {
+        let m = st.db(|c, _| manifest(c)).await?;
+        return Ok(send_archive(st, m, &format!("crunch-backup-{}", iso_day())));
+    };
+    let ids = ids.split(',').filter(|s| !s.is_empty()).map(path_id).collect::<Result<Vec<_>>>()?;
+    if ids.is_empty() || ids.len() > 1000 {
+        return Err(HttpError::new(400, "Invalid ids."));
+    }
+    let m = st
+        .db(move |c, _| {
+            for pid in &ids {
+                if !project_exists(c, pid)? {
+                    return Err(HttpError::new(404, "Project not found."));
+                }
+            }
+            canvas_manifest(c, &ids)
+        })
+        .await?;
+    Ok(send_archive(st, m, "crunch-canvases"))
 }
 
 async fn export_project(State(st): State<AppState>, UrlPath(pid): UrlPath<String>) -> Result<Response> {
@@ -1098,7 +1117,7 @@ async fn export_project(State(st): State<AppState>, UrlPath(pid): UrlPath<String
             if !project_exists(c, &pid)? {
                 return Err(HttpError::new(404, "Project not found."));
             }
-            canvas_manifest(c, &pid)
+            canvas_manifest(c, std::slice::from_ref(&pid))
         })
         .await?;
     Ok(send_archive(st, m, "crunch-canvas"))

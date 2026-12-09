@@ -52,6 +52,12 @@ final class AppModel: ObservableObject {
     @Published var settings = AppSettings()
     @Published var panel: String?  // trash
     @Published var sidebarOpen = false
+    /// The home page: canvases picked with a click, the search, and the order.
+    @Published var homeSelection: Set<String> = []
+    @Published var homeQuery = ""
+    @Published var homeSort = UserDefaults.standard.string(forKey: "crunch.homeSort") ?? "recent" {
+        didSet { UserDefaults.standard.set(homeSort, forKey: "crunch.homeSort") }
+    }
     @Published var renameId: String?
     @Published var toasts: [Toast] = []
     @Published var confirmDelete: Project? { didSet { if confirmDelete != nil { modalOpened() } } }
@@ -192,6 +198,26 @@ final class AppModel: ObservableObject {
 
     /// The canvases, last used first: the home page's order.
     var recent: [Project] { projects.sorted { ($0.usedAt ?? 0) > ($1.usedAt ?? 0) } }
+    /// What the home page shows: matching the search, in the chosen order.
+    var homeCanvases: [Project] {
+        let q = homeQuery.trimmingCharacters(in: .whitespaces)
+        let list = q.isEmpty ? recent : recent.filter { $0.name.localizedCaseInsensitiveContains(q) }
+        return homeSort == "name" ? list.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending } : list
+    }
+
+    /// A click on a canvas on the home page: picks it (⌘ adds or removes, ⇧ adds the run to it).
+    func pickCanvas(_ id: String, _ mods: NSEvent.ModifierFlags) {
+        if mods.contains(.command) {
+            if homeSelection.contains(id) { homeSelection.remove(id) } else { homeSelection.insert(id) }
+        } else if mods.contains(.shift), let anchor = homeAnchor, let a = homeCanvases.firstIndex(where: { $0.id == anchor }), let b = homeCanvases.firstIndex(where: { $0.id == id }) {
+            homeSelection.formUnion(homeCanvases[min(a, b)...max(a, b)].map(\.id))
+            return
+        } else {
+            homeSelection = [id]
+        }
+        homeAnchor = id
+    }
+    private(set) var homeAnchor: String?
 
     /// Open a canvas, from the home page or another canvas.
     func open(board id: String) {
@@ -216,6 +242,7 @@ final class AppModel: ObservableObject {
             sidebarPeek = false
             sidebarOpen = false
         }
+        homeSelection = []
         activeId = id
         canvas.isHidden = false
         withAnimation(Ease.popup(true, motion: motion)) { home = false }

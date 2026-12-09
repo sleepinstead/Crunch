@@ -72,15 +72,15 @@ extension AppModel {
         guard let p = projects.first(where: { $0.id == id }) else { return }
         if !home, id == activeId { canvas.finishEdit() }
         let safe = p.name.components(separatedBy: CharacterSet(charactersIn: "/:\\").union(.newlines)).joined(separator: "-").trimmingCharacters(in: CharacterSet(charactersIn: " ."))
-        export(canvas: id, name: safe.isEmpty ? "Untitled" : safe, title: "Export Canvas")
+        export(canvases: [id], name: safe.isEmpty ? "Untitled" : safe, title: "Export Canvas")
     }
 
     /// Everything, as a backup.
     func exportLibrary(on host: NSWindow? = nil, done: @escaping () -> Void = {}) {
-        export(canvas: nil, name: "crunch-backup-\(Date().formatted(.iso8601.year().month().day()))", title: "Export Library", on: host, done: done)
+        export(canvases: nil, name: "crunch-backup-\(Date().formatted(.iso8601.year().month().day()))", title: "Export Library", on: host, done: done)
     }
 
-    private func export(canvas id: String?, name: String, title: String, on host: NSWindow? = nil, done: @escaping () -> Void = {}) {
+    private func export(canvases ids: [String]?, name: String, title: String, on host: NSWindow? = nil, done: @escaping () -> Void = {}) {
         guard let window = host ?? window else { done(); return }
         let panel = NSSavePanel()
         panel.title = title
@@ -97,12 +97,20 @@ extension AppModel {
                 do {
                     // With the last changes in it.
                     await self.savePending()
-                    try await LibraryAPI.export(canvas: id, to: dest)
+                    try await LibraryAPI.export(canvases: ids, to: dest)
                     NSWorkspace.shared.activateFileViewerSelecting([dest])
                 } catch { self.toast("Export failed", error: true) }
                 done()
             }
         }
+    }
+
+    /// The canvases picked on the home page, as one .crunch file.
+    func exportSelectedCanvases() {
+        let ids = recent.map(\.id).filter { homeSelection.contains($0) }
+        guard !ids.isEmpty else { return }
+        if ids.count == 1 { exportCanvas(ids[0]); return }
+        export(canvases: ids, name: "\(ids.count) canvases", title: "Export Canvases")
     }
 
     func importBackup(on host: NSWindow? = nil, started: @escaping () -> Void = {}, done: @escaping () -> Void = {}) {

@@ -43,6 +43,8 @@ enum LucideData {
         "Italic": [("path", ["d": "M19 4H10"]), ("path", ["d": "M14 20H5"]), ("path", ["d": "M15 4L9 20"])],
         "Underline": [("path", ["d": "M6 4v6a6 6 0 0 0 12 0V4"]), ("path", ["d": "M4 20H20"])],
         "LayoutGrid": [("rect", ["x": "3", "y": "3", "width": "7", "height": "7", "rx": "1"]), ("rect", ["x": "14", "y": "3", "width": "7", "height": "7", "rx": "1"]), ("rect", ["x": "14", "y": "14", "width": "7", "height": "7", "rx": "1"]), ("rect", ["x": "3", "y": "14", "width": "7", "height": "7", "rx": "1"])],
+        "ArrowUp": [("path", ["d": "m5 12 7-7 7 7"]), ("path", ["d": "M12 19V5"])],
+        "ArrowDown": [("path", ["d": "M12 5v14"]), ("path", ["d": "m19 12-7 7-7-7"])],
         "List": [("path", ["d": "M3 5h.01"]), ("path", ["d": "M3 12h.01"]), ("path", ["d": "M3 19h.01"]), ("path", ["d": "M8 5h13"]), ("path", ["d": "M8 12h13"]), ("path", ["d": "M8 19h13"])],
         "AlignLeft": [("path", ["d": "M15 12H3"]), ("path", ["d": "M17 18H3"]), ("path", ["d": "M21 6H3"])],
         "AlignCenter": [("path", ["d": "M17 12H7"]), ("path", ["d": "M19 18H5"]), ("path", ["d": "M21 6H3"])],

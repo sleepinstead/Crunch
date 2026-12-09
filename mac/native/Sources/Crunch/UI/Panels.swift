@@ -107,7 +107,10 @@ extension AppModel {
 
     /// The canvases picked on the home page, as one .crunch file.
     func exportSelectedCanvases() {
-        let ids = recent.map(\.id).filter { homeSelection.contains($0) }
+        exportCanvases(recent.map(\.id).filter { homeSelection.contains($0) })
+    }
+
+    func exportCanvases(_ ids: [String]) {
         guard !ids.isEmpty else { return }
         if ids.count == 1 { exportCanvas(ids[0]); return }
         export(canvases: ids, name: "\(ids.count) canvases", title: "Export Canvases")

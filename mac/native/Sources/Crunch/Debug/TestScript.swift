@@ -329,7 +329,7 @@ enum TestScript {
             "tour": m.tour,
             "keys": m.showKeys,
             "urlDialog": m.urlDialog != nil,
-            "confirmDelete": m.confirmDelete?.name ?? "",
+            "confirmDelete": m.confirmDelete?.map(\.name).joined(separator: ",") ?? "",
             "trashConfirm": m.trashConfirm?.count ?? 0,
             "home": m.home,
             "update": m.updateShown ? m.updateVersion ?? "" : "",

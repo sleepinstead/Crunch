@@ -278,7 +278,7 @@ struct ToastsView: View {
                     .transition(.opacity.combined(with: .offset(y: 4)))
             }
             ForEach(model.toasts) { t in
-                ToastPill(text: t.text, error: t.error) { model.closeToast(t.id) }
+                ToastPill(text: t.text, error: t.error, action: t.action.map { a in (a.label, { a.run(); model.closeToast(t.id) }) }) { model.closeToast(t.id) }
                     .transition(.asymmetric(insertion: .opacity.combined(with: .offset(y: 4)).combined(with: .scale(scale: 0.98)), removal: .opacity))
             }
         }

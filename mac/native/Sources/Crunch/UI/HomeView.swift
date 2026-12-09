@@ -23,6 +23,7 @@ struct HomeView: View {
                         FilterRow()
                         if model.homeLayout == "list" {
                             LazyVStack(spacing: 4) {
+                                ListHeader()
                                 NewCanvasRow()
                                 ForEach(canvases) { CanvasRow(project: $0) }
                             }
@@ -139,6 +140,43 @@ private struct FilterRow: View {
     }
 }
 
+/// List view's column names; Name and Last used sort by themselves.
+private struct ListHeader: View {
+    static let images: CGFloat = 70, used: CGFloat = 110
+    @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
+    var body: some View {
+        HStack(spacing: 14) {
+            column("Name", on: model.homeSort == "name", arrow: nil) { model.homeSort = "name" }
+                .padding(.leading, 58)
+            Spacer(minLength: 12)
+            Text("Images").frame(width: Self.images, alignment: .trailing).foregroundStyle(t.text3)
+            column("Last used", on: model.homeSort != "name", arrow: model.homeSort == "oldest" ? "ArrowUp" : "ArrowDown") {
+                model.homeSort = model.homeSort == "recent" ? "oldest" : "recent"
+            }
+            .frame(width: Self.used, alignment: .trailing)
+            Color.clear.frame(width: 30, height: 1)
+        }
+        .font(.jakarta(TypeSize.caption, 600))
+        .padding(.horizontal, 10).frame(height: 28)
+        .overlay(alignment: .bottom) { Rectangle().fill(t.border).frame(height: 1) }
+        .padding(.bottom, 4)
+    }
+
+    private func column(_ label: String, on: Bool, arrow: String?, action: @escaping () -> Void) -> some View {
+        Button { withAnimation(.easeOut(duration: 0.2)) { action() } } label: {
+            HStack(spacing: 4) {
+                Text(label)
+                if on, let arrow { Icon(arrow, size: 11) }
+            }
+            .foregroundStyle(on ? t.text : t.text3)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Plain(radius: 6))
+        .accessibilityLabel("Sort by \(label)")
+    }
+}
+
 /// The list's first row: makes a new canvas, as the big plus does in the grid.
 private struct NewCanvasRow: View {
     @EnvironmentObject var model: AppModel
@@ -190,9 +228,12 @@ private struct CanvasRow: View {
                 Text(project.name).font(.jakarta(TypeSize.body, 600)).foregroundStyle(t.text).lineLimit(1)
             }
             Spacer(minLength: 12)
+            Text(project.imageCount.map { "\($0)" } ?? "–").font(.jakarta(TypeSize.caption, 500, tabular: true)).foregroundStyle(t.text3)
+                .frame(width: ListHeader.images, alignment: .trailing)
             TimelineView(.periodic(from: .now, by: 30)) { _ in
                 Text(CanvasTime.label(project.usedAt)).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).lineLimit(1)
             }
+            .frame(width: ListHeader.used, alignment: .trailing)
             Button { menu(CGPoint(x: frame.maxX - 30, y: frame.midY + 16)) } label: {
                 Icon("Ellipsis", size: 18).foregroundStyle(t.text2).frame(width: 30, height: 30).contentShape(Rectangle())
             }
@@ -219,7 +260,7 @@ private struct CanvasRow: View {
                        onKey: { e in
                            switch e.keyCode {
                            case 120: model.renameId = project.id; return true  // F2
-                           case 51, 117: model.confirmDelete = project; return true  // Delete
+                           case 51, 117: model.confirmDelete = model.targets(for: project.id); return true  // Delete
                            default: return Card.rows(e, "canvas-\(project.id)", model.chrome)
                            }
                        })
@@ -249,6 +290,7 @@ private struct SearchBox: View {
         .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .circular).fill(t.surfaceSunk))
         .insetRing(focused ? t.accent : t.border, radius: Metric.Radius.field)
         .focusItem("home-search", ring: false, onFocus: { focused = true }, focusedNow: focused)
+        .onChange(of: model.homeSearchFocus) { _ in focused = true }
     }
 }
 
@@ -399,7 +441,7 @@ private struct CanvasCard: View {
                        onKey: { e in
                            switch e.keyCode {
                            case 120: model.renameId = project.id; return true  // F2
-                           case 51, 117: model.confirmDelete = project; return true  // Delete
+                           case 51, 117: model.confirmDelete = model.targets(for: project.id); return true  // Delete
                            default: return Card.rows(e, key, model.chrome)
                            }
                        })
@@ -410,7 +452,7 @@ private struct CanvasCard: View {
             .accessibilityAction { model.open(board: project.id) }
             .accessibilityAction(named: "Rename") { model.renameId = project.id }
             .accessibilityAction(named: "Duplicate") { model.duplicate(board: project.id) }
-            .accessibilityAction(named: "Delete") { model.confirmDelete = project }
+            .accessibilityAction(named: "Delete") { model.confirmDelete = [project] }
     }
 }
 

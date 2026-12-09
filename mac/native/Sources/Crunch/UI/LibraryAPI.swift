@@ -14,6 +14,8 @@ struct Project: Codable, Equatable, Identifiable {
     var look: CanvasLook? = nil
     /// When it was last open (milliseconds).
     var usedAt: Double? = nil
+    /// How many images are on it (in the list of canvases only).
+    var imageCount: Int? = nil
 
     var board: Board { Board(id: id, pattern: pattern, bgColor: bgColor, density: density, strength: look?.strength ?? 1, view: view) }
 }
@@ -111,6 +113,7 @@ enum LibraryAPI {
     static func stats() async throws -> LibraryStats { try await get("api/stats", as: LibraryStats.self) }
 
     // Recently deleted
+    static func reorderProjects(_ ids: [String]) async throws { _ = try await request("POST", "api/projects/reorder", json: ["ids": ids]) }
     static func trash() async throws -> [TrashItem] { try await get("api/trash", as: [TrashItem].self) }
     struct Restored: Decodable { struct R: Decodable { let id: String; let projectId: String }; let restored: [R] }
     static func restore(_ ids: [String], fallback: String) async throws -> Restored {

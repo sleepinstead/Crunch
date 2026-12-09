@@ -62,13 +62,23 @@ enum Menus {
     /// A canvas on the home page.
     private static func card(_ m: ContextMenuState, _ model: AppModel) -> [MenuEntry] {
         guard let id = m.projectId, let p = model.projects.first(where: { $0.id == id }) else { return [] }
+        let many = model.targets(for: id)
+        if many.count > 1 {
+            let n = many.count
+            return [
+                MenuEntry(label: "Duplicate \(n) canvases", icon: "CopyPlus") { many.forEach { model.duplicate(board: $0.id) } },
+                MenuEntry(label: "Export \(n) canvases", icon: "Upload") { model.exportCanvases(many.map(\.id)) },
+                .sep,
+                MenuEntry(label: "Delete \(n) canvases", icon: "Trash2", danger: true) { model.confirmDelete = many },
+            ]
+        }
         return [
             MenuEntry(label: "Open", icon: "FolderOpen") { model.open(board: id) },
             MenuEntry(label: "Rename", icon: "Pencil") { model.renameId = id },
             MenuEntry(label: "Duplicate", icon: "CopyPlus") { model.duplicate(board: id) },
             MenuEntry(label: "Canvas settings", icon: "SlidersHorizontal", iconOnly: true) { model.editBoard(id) },
             MenuEntry(label: "Export", icon: "Upload", iconOnly: true) { model.exportCanvas(id) },
-            MenuEntry(label: "Delete", icon: "Trash2", danger: true, iconOnly: true) { model.confirmDelete = p },
+            MenuEntry(label: "Delete", icon: "Trash2", danger: true, iconOnly: true) { model.confirmDelete = [p] },
         ]
     }
 

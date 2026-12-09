@@ -160,6 +160,7 @@ fn project_json(p: &Map<String, Value>) -> Value {
         "view": { "x": p["view_x"], "y": p["view_y"], "zoom": p["zoom"] },
         "look": look(p.get("look")).and_then(|s| serde_json::from_str::<Value>(&s).ok()),
         "usedAt": or(p, "used_at", "updated_at"),
+        "imageCount": p.get("image_count").cloned().unwrap_or(json!(0)),
     })
 }
 
@@ -420,7 +421,9 @@ async fn stats(State(st): State<AppState>) -> Result<Json<Value>> {
 
 async fn list_projects(State(st): State<AppState>) -> Result<Json<Value>> {
     st.db(|c, _| {
-        let mut rows = query_maps(c, "SELECT * FROM projects ORDER BY position", [])?;
+        let all = "SELECT p.*, (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'image') AS image_count
+                   FROM projects p ORDER BY position";
+        let mut rows = query_maps(c, all, [])?;
         if rows.is_empty() {
             rows = vec![create_project(c, "Inspiration")?];
         }

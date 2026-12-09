@@ -5,6 +5,9 @@ struct Toast: Identifiable, Equatable {
     let id: Int
     let text: String
     let error: Bool
+    /// A button on it (Undo).
+    var action: (label: String, run: () -> Void)? = nil
+    static func == (a: Toast, b: Toast) -> Bool { a.id == b.id }
 }
 
 struct ContextMenuState: Equatable {
@@ -67,7 +70,10 @@ final class AppModel: ObservableObject {
     }
     @Published var renameId: String?
     @Published var toasts: [Toast] = []
-    @Published var confirmDelete: Project? { didSet { if confirmDelete != nil { modalOpened() } } }
+    /// Canvases waiting for "Delete?" to be answered.
+    @Published var confirmDelete: [Project]? { didSet { if confirmDelete != nil { modalOpened() } } }
+    /// Bumped by ⌘F: the home page's search takes the keyboard.
+    @Published var homeSearchFocus = 0
     @Published var showKeys = false { didSet { if showKeys { modalOpened() } } }
     @Published var urlDialog: Placement? { didSet { if urlDialog != nil { modalOpened() } } }
     @Published var tour = false { didSet { if tour { modalOpened() } } }
@@ -228,6 +234,15 @@ final class AppModel: ObservableObject {
     }
     private(set) var homeAnchor: String?
 
+    /// ⌘A on the home page: every canvas shown.
+    func selectAllCanvases() { homeSelection = Set(homeCanvases.map(\.id)) }
+
+    /// The canvases a home-page action is for: all the picked ones when it's one of them, otherwise just it.
+    func targets(for id: String) -> [Project] {
+        let ids = homeSelection.count > 1 && homeSelection.contains(id) ? homeSelection : [id]
+        return homeCanvases.filter { ids.contains($0.id) }
+    }
+
     /// Open a canvas, from the home page or another canvas.
     func open(board id: String) {
         guard projects.contains(where: { $0.id == id }), !modalOpen else { return }
@@ -296,17 +311,17 @@ final class AppModel: ObservableObject {
 
     // MARK: Toasts
 
-    func toast(_ text: String, error: Bool = false) {
+    func toast(_ text: String, error: Bool = false, action: (label: String, run: () -> Void)? = nil) {
         toastId += 1
         let id = toastId
-        withAnimation(Ease.standard(0.14, motion: motion)) { toasts = Array((toasts + [Toast(id: id, text: text, error: error)]).suffix(3)) }
+        withAnimation(Ease.standard(0.14, motion: motion)) { toasts = Array((toasts + [Toast(id: id, text: text, error: error, action: action)]).suffix(3)) }
         // VoiceOver reads it out (errors interrupt).
         if let w = window {
             NSAccessibility.post(element: w, notification: .announcementRequested, userInfo: [
                 .announcement: text, .priority: (error ? NSAccessibilityPriorityLevel.high : .medium).rawValue,
             ])
         }
-        dismissToast(id, after: error ? 6 : 2.6)
+        dismissToast(id, after: error || action != nil ? 6 : 2.6)
     }
 
     func closeToast(_ id: Int) {
@@ -447,15 +462,43 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func delete(board target: Project) {
+    /// Delete canvases; a toast offers to bring them back.
+    func delete(boards targets: [Project]) {
+        Task {
+            var gone: [Project] = []
+            for target in targets {
+                do {
+                    saveTimers.removeValue(forKey: target.id)?.timer.invalidate()
+                    try await LibraryAPI.deleteProject(target.id)
+                    gone.append(target)
+                } catch { toast("Couldn’t delete", error: true) }
+            }
+            guard !gone.isEmpty else { return }
+            let ids = Set(gone.map(\.id))
+            withAnimation(Ease.popup(true, motion: motion)) { projects.removeAll { ids.contains($0.id) } }
+            if let a = activeId, ids.contains(a) { activeId = recent.first?.id }
+            refreshPreviews()
+            toast(gone.count == 1 ? "Deleted" : "Deleted \(gone.count)", action: ("Undo", { [weak self] in self?.undoDelete(gone) }))
+        }
+    }
+
+    /// Brings deleted canvases back as they were: the same look and view, their layers restored
+    /// from Recently deleted.
+    private func undoDelete(_ gone: [Project]) {
         Task {
             do {
-                saveTimers.removeValue(forKey: target.id)?.timer.invalidate()
-                try await LibraryAPI.deleteProject(target.id)
-                withAnimation(Ease.popup(true, motion: motion)) { projects.removeAll { $0.id == target.id } }
-                if activeId == target.id { activeId = recent.first?.id }
-                refreshPreviews()
-            } catch { toast("Couldn’t delete", error: true) }
+                let trash = try await LibraryAPI.trash()
+                for p in gone {
+                    var fields: [String: Any] = ["name": p.name, "pattern": p.pattern, "bgColor": p.bgColor, "density": p.density]
+                    fields["look"] = CanvasLook.json(strength: p.look?.strength ?? 1)
+                    let back = try await LibraryAPI.createProject(fields)
+                    try await LibraryAPI.updateProject(back.id, ["view": ["x": p.view.x, "y": p.view.y, "zoom": p.view.zoom]])
+                    let layers = trash.filter { $0.projectId == p.id }.map(\.id)
+                    if !layers.isEmpty { _ = try await LibraryAPI.restore(layers, fallback: back.id) }
+                }
+                await loadProjects()
+                toast(gone.count == 1 ? "Restored" : "Restored \(gone.count)")
+            } catch { toast("Couldn’t restore", error: true) }
         }
     }
 

@@ -174,10 +174,12 @@ struct RootView: View {
                 .onTapGesture { if model.canvasDialog == nil { closeTopDialog() } }
                 .transition(.opacity)
             Group {
-                if let p = model.confirmDelete {
-                    ConfirmDialog(title: "Delete “\(p.name)”?",
-                                  text: "This removes the canvas. Its images and text move to Recently deleted, where you can restore them.",
-                                  confirm: "Delete canvas", onConfirm: { model.delete(board: p) }, onClose: { model.confirmDelete = nil })
+                if let ps = model.confirmDelete {
+                    let one = ps.count == 1
+                    ConfirmDialog(title: one ? "Delete “\(ps[0].name)”?" : "Delete \(ps.count) canvases?",
+                                  text: one ? "This removes the canvas. Its images and text move to Recently deleted, where you can restore them."
+                                      : "This removes the canvases. Their images and text move to Recently deleted, where you can restore them.",
+                                  confirm: one ? "Delete canvas" : "Delete \(ps.count) canvases", onConfirm: { model.delete(boards: ps) }, onClose: { model.confirmDelete = nil })
                 } else if let d = model.canvasDialog {
                     CanvasDialog(draft: d)
                 } else if let at = model.urlDialog {

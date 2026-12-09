@@ -196,6 +196,7 @@ struct ShortcutCommand: Identifiable, Hashable {
         .init("Align", "distributeV", "Distribute Vertically", "Space layers evenly, top to bottom.", "sa:v"),
 
         .init("View", "home", "Home", "Go to the page with all your canvases.", "c:up"),
+        .init("View", "search", "Search Canvases", "Find a canvas by name on the home page.", "c:f"),
         .init("View", "toggleSidebar", "Show or Hide Sidebar", "Open or close the sidebar.", "c:s"),
         .init("View", "zoomIn", "Zoom In", "Make the canvas larger.", "c:=", ":=", "c:+", ":+"),
         .init("View", "zoomOut", "Zoom Out", "Make the canvas smaller.", "c:-", ":-"),
@@ -321,6 +322,9 @@ extension AppModel {
         case "zoomToFit": cmd("zoomToFit")
         case "recentlyDeleted": toggle(panel: "trash")
         case "home": send(#selector(A.goHome(_:)))
+        case "search":
+            if !home { goHome() }
+            homeSearchFocus += 1
         case "renameBoard": send(#selector(A.canvasSettings(_:)))
         case "welcomeTour": send(#selector(A.showTour(_:)))
         case "shortcuts": showKeys.toggle()

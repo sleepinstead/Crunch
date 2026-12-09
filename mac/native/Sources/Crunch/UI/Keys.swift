@@ -78,6 +78,15 @@ extension AppModel {
         if popover != nil { dismissTransient() }
 
         if home {
+            if e.modifierFlags.intersection([.command, .shift, .option, .control]) == .command, e.charactersIgnoringModifiers?.lowercased() == "a" {
+                selectAllCanvases()
+                return true
+            }
+            // Delete: the picked canvases (after asking).
+            if (e.keyCode == 51 || e.keyCode == 117), e.modifierFlags.intersection([.command, .shift, .option, .control]).isEmpty, !homeSelection.isEmpty {
+                confirmDelete = homeCanvases.filter { homeSelection.contains($0.id) }
+                return true
+            }
             // Only what makes sense without a canvas open.
             guard let (c, key) = settings.shortcuts.command(for: e), Self.homeCommands.contains(c.id) || c.group == "Canvases" && c.id != "renameBoard" else { return false }
             if AppMenu.handles(c, key, settings.shortcuts) { return false }
@@ -132,7 +141,7 @@ extension AppModel {
         }
     }
 
-    static let homeCommands: Set<String> = ["settings", "checkUpdates", "newBoard", "importBackup", "importFolder", "revealLibrary",
+    static let homeCommands: Set<String> = ["search", "settings", "checkUpdates", "newBoard", "importBackup", "importFolder", "revealLibrary",
                                             "recentlyDeleted", "welcomeTour", "shortcuts", "contact"]
 
     /// The dock and sidebar as one keyboard area (Tab from the board; Escape or a click on the

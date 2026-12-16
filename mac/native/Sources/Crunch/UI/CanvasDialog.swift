@@ -71,6 +71,10 @@ struct CanvasDialog: View {
     @EnvironmentObject var model: AppModel
     @State private var d: CanvasDraft
     @State private var naming = true
+    /// The opening: the preview rises and the panel slides in.
+    @State private var shown = false
+    @Environment(\.tone) private var t
+    @Environment(\.motion) private var motion
 
     init(draft: CanvasDraft, size: CGSize) {
         _d = State(initialValue: draft)
@@ -81,16 +85,16 @@ struct CanvasDialog: View {
     private func submit() { model.finish(d) }
     private func close() { model.canvasDialog = nil }
     private static let W: CGFloat = 1440, H: CGFloat = 900
-    private static let ground = Color.hex(0x141414)
 
     var body: some View {
         let k = min(size.width / Self.W, size.height / Self.H)
         ZStack {
-            Self.ground
+            (t.dark ? Color.hex(0x141414) : Color.hex(0xEDEDEB)).opacity(shown ? 1 : 0)
             ZStack(alignment: .topLeading) {
                 Color.clear.frame(width: Self.W, height: Self.H)
                 preview.offset(x: 24, y: 52)
-                panel.frame(width: 392, height: 824).offset(x: 1020, y: 52)
+                    .scaleEffect(shown ? 1 : 0.96, anchor: .center).opacity(shown ? 1 : 0)
+                panel.frame(width: 392, height: 824).offset(x: 1020 + (shown ? 0 : 28), y: 52).opacity(shown ? 1 : 0)
             }
             .frame(width: Self.W, height: Self.H)
             .scaleEffect(k)
@@ -98,11 +102,13 @@ struct CanvasDialog: View {
             TrafficLights().padding(.leading, 23).padding(.top, 18).frame(width: size.width, height: size.height, alignment: .topLeading)
         }
         .frame(width: size.width, height: size.height)
-        .environment(\.tone, .of(dark: true, accent: model.settings.accent))
         .accessibilityElement(children: .contain)
         .accessibilityAddTraits(.isModal)
         .accessibilityLabel(isNew ? "New canvas" : "Canvas settings")
         .focusScope("canvas", onEscape: close, defaultAction: submit, initial: "canvas-name")
+        .onAppear {
+            withAnimation(motion == 0 ? .linear(duration: 0.12) : .timingCurve(0.2, 0.9, 0.25, 1, duration: 0.42 * motion)) { shown = true }
+        }
         .onDisappear { FillCenter.shared.close() }
     }
 
@@ -132,8 +138,8 @@ struct CanvasDialog: View {
         }
         .frame(width: 968, height: 824, alignment: .topLeading)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(Color.white.opacity(0.06)))
-        .shadow(color: .black.opacity(0.45), radius: 40, y: 30)
+        .overlay(shape.strokeBorder(t.dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)))
+        .shadow(color: .black.opacity(t.dark ? 0.45 : 0.12), radius: 40, y: 30)
         .animation(.easeOut(duration: 0.3), value: d.color)
     }
 
@@ -186,7 +192,7 @@ struct CanvasDialog: View {
 
     private func group<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            Text(title).font(.jakarta(13, 600)).foregroundStyle(Color.hex(0x9A9A96)).accessibilityAddTraits(.isHeader)
+            Text(title).font(.jakarta(13, 600)).foregroundStyle(t.text3).accessibilityAddTraits(.isHeader)
             c()
         }
     }
@@ -204,7 +210,7 @@ struct CanvasDialog: View {
                     BackgroundArt(board: style.board, scale: 0.5)
                         .frame(height: 64)
                         .clipShape(shape)
-                        .overlay(shape.strokeBorder(Color.white.opacity(0.10)))
+                        .overlay(shape.strokeBorder(Color(white: 0.5, opacity: 0.25)))
                         .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(on ? t.accent : .clear, lineWidth: 2).padding(-2))
                         .offset(y: hover && !on ? -2 : 0)
                     Text(style.id).font(.jakarta(12, 600)).foregroundStyle(on ? t.text : t.text2)
@@ -272,7 +278,7 @@ private struct ColorField: View {
                 ForEach(Self.swatches, id: \.self) { s in
                     Button { hex = s } label: {
                         RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.hex(s)).frame(width: 26, height: 26)
-                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color(white: 0.5, opacity: 0.3)))
                             .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(hex.uppercased() == s ? t.accent : .clear, lineWidth: 1.5).padding(-3))
                     }
                     .buttonStyle(Plain(radius: 8)).accessibilityLabel("Background \(s)")
@@ -288,8 +294,8 @@ private struct ColorField: View {
                         .onChange(of: hexText) { _ in apply() }
                 }
                 .padding(.leading, 6).padding(.trailing, 6).frame(width: 108, height: 30)
-                .background(RoundedRectangle(cornerRadius: 8).fill(Color.hex(0x232322)))
-                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(typing ? t.accent : Color.hex(0x363634), lineWidth: typing ? 1.5 : 1))
+                .background(RoundedRectangle(cornerRadius: 8).fill(t.surface))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(typing ? t.accent : t.border, lineWidth: typing ? 1.5 : 1))
             }
         }
         .onAppear { read() }
@@ -338,7 +344,7 @@ private struct Keycap: View {
     var body: some View {
         Text(text).font(.jakarta(11, 600)).padding(.horizontal, 6).padding(.bottom, 1)
             .frame(minWidth: 22, minHeight: 20)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.14)))
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(white: 0.5, opacity: 0.22)))
             .accessibilityHidden(true)
     }
 }
@@ -354,7 +360,7 @@ private struct SheetButton: ButtonStyle {
             configuration.label.font(.jakarta(15, 600)).foregroundStyle(primary ? t.accentText : t.text)
                 .frame(height: 46)
                 .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .fill(primary ? t.accent.opacity(hover ? 0.9 : 1) : (hover ? Color.hex(0x363634) : Color.hex(0x2E2E2D))))
+                    .fill(primary ? t.accent.opacity(hover ? 0.9 : 1) : t.dark ? (hover ? t.borderStrong : t.border) : (hover ? t.surfaceHover : t.surface)))
                 .scaleEffect(configuration.isPressed ? 0.985 : 1)
                 .onHover { hover = $0 }
         }

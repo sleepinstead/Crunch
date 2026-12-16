@@ -181,10 +181,14 @@ struct RootView: View {
     // MARK: Dialogs
 
     @ViewBuilder private func dialogs(in size: CGSize) -> some View {
-        if let d = model.canvasDialog {
-            CanvasDialog(draft: d, size: size).chrome()
-                .transition(.opacity.combined(with: .scale(scale: 1.01)))
+        // Fades away as it closes (it rises into place itself as it opens).
+        ZStack {
+            if let d = model.canvasDialog {
+                CanvasDialog(draft: d, size: size).chrome()
+                    .transition(.asymmetric(insertion: .identity, removal: .opacity.combined(with: .scale(scale: 0.985))))
+            }
         }
+        .animation(model.motion == 0 ? .linear(duration: 0.1) : .timingCurve(0.4, 0, 0.9, 0.6, duration: 0.2 * model.motion), value: model.canvasDialog == nil)
         if model.confirmDelete != nil || model.showKeys || model.urlDialog != nil {
             Color.hex(0x0F0F0F, 0.2).ignoresSafeArea().chrome().accessibilityHidden(true)
                 // A stray click doesn't throw away a canvas being set up.

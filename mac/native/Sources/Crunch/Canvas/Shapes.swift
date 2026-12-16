@@ -116,7 +116,7 @@ extension ShapeStyle {
         ("Orange", "#FF9F5A"), ("Red", "#F2665E"), ("Pink", "#F7A8C4"), ("Purple", "#A78BF0"), ("White", "#FFFFFF"), ("Black", "#191919"),
     ]
     static let strokes: [(name: String, hex: String)] = [
-        ("Black", "#191919"), ("Gray", "#8A8A86"), ("White", "#FFFFFF"), ("Blue", "#2383E2"), ("Red", "#E5484D"), ("Green", "#2F9E58"),
+        ("Black", "#191919"), ("Gray", "#8A8A86"), ("White", "#FFFFFF"), ("Blue", "#2383E2"), ("Red", "#E5484D"), ("Orange", "#F27B1F"), ("Green", "#2F9E58"),
     ]
     static let widths: [(name: String, value: Double)] = [("None", 0), ("Thin", 1.5), ("Medium", 3), ("Thick", 6)]
 

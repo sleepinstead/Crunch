@@ -272,6 +272,9 @@ struct OnboardingView: View {
                         Key(label: "⇧", big: false, small: true); Key(label: "⌘", big: false, small: true); Key(label: "P", big: false, small: true)
                     }
                     Text("Export PNG or PDF").font(.jakarta(13, 600)).foregroundStyle(Ink.body)
+                        .padding(.horizontal, 12).frame(height: 32)
+                        .background(RoundedRectangle(cornerRadius: 9, style: .continuous).fill(.white))
+                        .overlay(RoundedRectangle(cornerRadius: 9, style: .continuous).strokeBorder(Color.black.opacity(0.08)))
                 }
             }
             .frame(width: 760).offset(y: 500)

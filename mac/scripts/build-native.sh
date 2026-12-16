@@ -26,6 +26,7 @@ sed -e "s/__VERSION__/$version/g" -e "s/__BUNDLE_ID__/${CRUNCH_BUNDLE_ID:-com.cr
 # The icon and the app's font (Plus Jakarta Sans, SIL Open Font License: fonts/OFL.txt).
 cp native/Resources/icon.icns "$app/Contents/Resources/icon.icns"
 cp -R native/Resources/fonts "$app/Contents/Resources/fonts"
+cp -R native/Resources/onboarding "$app/Contents/Resources/onboarding"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 codesign --force --sign - --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict "$app"

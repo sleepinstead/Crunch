@@ -181,7 +181,11 @@ struct RootView: View {
     // MARK: Dialogs
 
     @ViewBuilder private func dialogs(in size: CGSize) -> some View {
-        if model.confirmDelete != nil || model.canvasDialog != nil || model.showKeys || model.urlDialog != nil {
+        if let d = model.canvasDialog {
+            CanvasDialog(draft: d, size: size).chrome()
+                .transition(.opacity.combined(with: .scale(scale: 1.01)))
+        }
+        if model.confirmDelete != nil || model.showKeys || model.urlDialog != nil {
             Color.hex(0x0F0F0F, 0.2).ignoresSafeArea().chrome().accessibilityHidden(true)
                 // A stray click doesn't throw away a canvas being set up.
                 .onTapGesture { if model.canvasDialog == nil { closeTopDialog() } }
@@ -193,8 +197,6 @@ struct RootView: View {
                                   text: one ? "This removes the canvas. Its images and text move to Recently deleted, where you can restore them."
                                       : "This removes the canvases. Their images and text move to Recently deleted, where you can restore them.",
                                   confirm: one ? "Delete canvas" : "Delete \(ps.count) canvases", onConfirm: { model.delete(boards: ps) }, onClose: { model.confirmDelete = nil })
-                } else if let d = model.canvasDialog {
-                    CanvasDialog(draft: d)
                 } else if let at = model.urlDialog {
                     UrlDialog(onClose: { model.urlDialog = nil }) { url in model.ingest([.url(url, fallback: nil)], at: at) }
                 } else if model.showKeys {
@@ -317,15 +319,21 @@ struct DialogField: NSViewRepresentable {
     let tone: Tone
     let onSubmit: () -> Void
     let onCancel: () -> Void
+    /// Its type, when not the usual 13 pt (the New canvas screen's big name).
+    var fontSize: CGFloat = 13
+    var fontWeight: Double = 400
+    /// Takes the keyboard as soon as it appears (off for a second field in the same screen).
+    var autoFocus = true
 
     func makeNSView(context: Context) -> NSTextField {
         let f = AutoFocusField(string: text)
+        f.autoFocus = autoFocus
         f.placeholderString = placeholder
         f.setAccessibilityLabel(accessibilityName)
         f.isBordered = false
         f.drawsBackground = false
         f.focusRingType = .none
-        f.font = Fonts.jakarta(size: 13, weight: 400) as NSFont
+        f.font = Fonts.jakarta(size: fontSize, weight: fontWeight) as NSFont
         f.lineBreakMode = .byTruncatingTail
         f.cell?.isScrollable = true
         f.cell?.wraps = false
@@ -340,7 +348,7 @@ struct DialogField: NSViewRepresentable {
         // The interface's own colours, not the system appearance's.
         f.textColor = NSColor(tone.text)
         f.placeholderAttributedString = NSAttributedString(string: placeholder, attributes: [
-            .foregroundColor: NSColor(tone.text3), .font: Fonts.jakarta(size: 13, weight: 400) as NSFont,
+            .foregroundColor: NSColor(tone.text3), .font: Fonts.jakarta(size: fontSize, weight: fontWeight) as NSFont,
         ])
         (f.currentEditor() as? NSTextView)?.insertionPointColor = NSColor(tone.text)
     }
@@ -360,9 +368,10 @@ struct DialogField: NSViewRepresentable {
     }
 
     final class AutoFocusField: NSTextField {
+        var autoFocus = true
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            guard window != nil else { return }
+            guard window != nil, autoFocus else { return }
             DispatchQueue.main.async { [weak self] in
                 guard let self, let w = self.window else { return }
                 w.makeFirstResponder(self)

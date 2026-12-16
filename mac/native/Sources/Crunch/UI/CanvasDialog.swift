@@ -63,40 +63,46 @@ struct BackgroundArt: View {
     }
 }
 
+/// Making a canvas, or changing one, full screen: a big live preview of the canvas (its name typed
+/// straight onto it), and the starting looks, colour and pattern beside it. Laid out on a
+/// 1440 × 900 board and scaled to the window, like the welcome tour.
 struct CanvasDialog: View {
+    let size: CGSize
     @EnvironmentObject var model: AppModel
-    @Environment(\.tone) private var t
     @State private var d: CanvasDraft
     @State private var naming = true
-    @State private var frame: CGRect = .zero
 
-    init(draft: CanvasDraft) { _d = State(initialValue: draft) }
+    init(draft: CanvasDraft, size: CGSize) {
+        _d = State(initialValue: draft)
+        self.size = size
+    }
 
     private var isNew: Bool { d.id == nil }
     private func submit() { model.finish(d) }
     private func close() { model.canvasDialog = nil }
-
-    /// The preview's side, which is also the popup's height inside its padding.
-    private static let side: CGFloat = 344
+    private static let W: CGFloat = 1440, H: CGFloat = 900
+    private static let ground = Color.hex(0x141414)
 
     var body: some View {
-        DialogBox(width: 700) {
-            HStack(alignment: .top, spacing: 24) {
-                preview
-                VStack(spacing: 22) {
-                    options
-                    HStack(spacing: 8) {
-                        Spacer()
-                        Button("Cancel", action: close).buttonStyle(BtnStyle(kind: .secondary))
-                        Button(isNew ? "Create canvas" : "Save", action: submit).buttonStyle(BtnStyle(kind: .primary))
-                    }
-                }
+        let k = min(size.width / Self.W, size.height / Self.H)
+        ZStack {
+            Self.ground
+            ZStack(alignment: .topLeading) {
+                Color.clear.frame(width: Self.W, height: Self.H)
+                preview.offset(x: 24, y: 52)
+                panel.frame(width: 392, height: 824).offset(x: 1020, y: 52)
             }
-            .frame(height: Self.side)
+            .frame(width: Self.W, height: Self.H)
+            .scaleEffect(k)
+            .frame(width: size.width, height: size.height)
+            TrafficLights().padding(.leading, 23).padding(.top, 18).frame(width: size.width, height: size.height, alignment: .topLeading)
         }
+        .frame(width: size.width, height: size.height)
+        .environment(\.tone, .of(dark: true, accent: model.settings.accent))
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.isModal)
         .accessibilityLabel(isNew ? "New canvas" : "Canvas settings")
-        .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
-        .focusScope("canvas", defaultAction: submit, initial: "canvas-name")
+        .focusScope("canvas", onEscape: close, defaultAction: submit, initial: "canvas-name")
         .onDisappear { FillCenter.shared.close() }
     }
 
@@ -104,59 +110,85 @@ struct CanvasDialog: View {
 
     private var preview: some View {
         let shape = RoundedRectangle(cornerRadius: 22, style: .continuous)
-        return ZStack {
-            BackgroundArt(board: d.board, scale: 0.8)
-            Group {
-                sample(.sun, w: 78, h: 97).rotationEffect(.degrees(-4)).offset(x: -54, y: -36)
-                sample(.bauhaus, w: 70, h: 87).rotationEffect(.degrees(3)).offset(x: 44, y: -50)
-                sample(.waves, w: 88, h: 109).offset(x: 26, y: 48)
-                Rectangle().fill(Color.hex(NoteStyle.hex("yellow"))).frame(width: 54, height: 54)
-                    .shadow(color: .black.opacity(0.18), radius: 2, y: 2)
-                    .rotationEffect(.degrees(-3)).offset(x: -66, y: 62)
-            }
-            .scaleEffect(1.38)
-        }
-        .frame(width: Self.side, height: Self.side)
-        .clipShape(shape)
-        .overlay(shape.strokeBorder(Color(white: 0.5, opacity: 0.22), lineWidth: 1))
-        .accessibilityElement()
-        .accessibilityLabel("Preview")
-    }
-
-    private func sample(_ kind: Poster.Kind, w: CGFloat, h: CGFloat) -> some View {
-        Poster(kind: kind).frame(width: w, height: h)
-            .clipShape(RoundedRectangle(cornerRadius: model.settings.imageRadius))
-            .shadow(color: .black.opacity(model.settings.imageShadow ? 0.28 : 0), radius: 7, y: 6)
-    }
-
-    // MARK: Options
-
-    private var options: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            DialogField(placeholder: "Untitled", accessibilityName: "Name", text: $d.name, focused: $naming, tone: t, onSubmit: submit, onCancel: close)
-                .modifier(FieldStyle(focused: naming))
+        let dark = Colors.isDark(d.color)
+        let ink: Tone = dark ? .of(dark: true, accent: model.settings.accent) : .of(dark: false, accent: model.settings.accent)
+        return ZStack(alignment: .topLeading) {
+            BackgroundArt(board: d.board, scale: 1)
+            sample(3, 96, 220, 250, -2); sample(0, 380, 180, 290, 1.5); sample(1, 700, 250, 200, 0)
+            sample(4, 250, 500, 230, 1); sample(2, 520, 510, 250, -1)
+            Text("Collect first, sort later").font(.jakarta(14, 600)).foregroundStyle(Color.hex(0x4A3F10)).lineSpacing(14 * 0.35 - 3)
+                .frame(width: 150, alignment: .leading).padding(14)
+                .background(Color.hex(NoteStyle.hex("yellow")).shadow(color: Color.hex(0x503C00, 0.2), radius: 5, y: 3))
+                .rotationEffect(.degrees(2)).offset(x: 760, y: 520)
+            DialogField(placeholder: "Name your canvas", accessibilityName: "Canvas name", text: $d.name, focused: $naming, tone: ink,
+                        onSubmit: submit, onCancel: close, fontSize: 64, fontWeight: 800)
+                .frame(width: 856, height: 84)
                 .focusItem("canvas-name", ring: false, onFocus: { naming = true }, focusedNow: naming)
-            Spacer(minLength: 0)
-            LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: 4), spacing: 8) {
-                ForEach(CanvasStyle.all) { s in
-                    StyleButton(style: s, on: d.color.uppercased() == s.color && d.pattern == s.pattern && d.density == s.density && d.strength == s.strength) {
-                        d.color = s.color
-                        d.pattern = s.pattern
-                        d.density = s.density
-                        d.strength = s.strength
+                .offset(x: 56, y: 44)
+            Text("Return \(isNew ? "creates it" : "saves")").font(.jakarta(13, 600)).foregroundStyle(ink.text2)
+                .padding(.horizontal, 10).frame(height: 28)
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(ink.text.opacity(0.2)))
+                .offset(x: 58, y: 140)
+        }
+        .frame(width: 968, height: 824, alignment: .topLeading)
+        .clipShape(shape)
+        .overlay(shape.strokeBorder(Color.white.opacity(0.06)))
+        .shadow(color: .black.opacity(0.45), radius: 40, y: 30)
+        .animation(.easeOut(duration: 0.3), value: d.color)
+    }
+
+    private func sample(_ i: Int, _ x: CGFloat, _ y: CGFloat, _ s: CGFloat, _ rot: Double) -> some View {
+        Samples.image(i).resizable().aspectRatio(contentMode: .fill).frame(width: s, height: s)
+            .clipShape(RoundedRectangle(cornerRadius: max(2, model.settings.imageRadius), style: .continuous))
+            .shadow(color: .black.opacity(0.10), radius: 1, y: 1)
+            .shadow(color: .black.opacity(0.16), radius: 13, y: 10)
+            .rotationEffect(.degrees(rot)).offset(x: x, y: y)
+            .accessibilityHidden(true)
+    }
+
+    // MARK: Panel
+
+    private var panel: some View {
+        VStack(alignment: .leading, spacing: 30) {
+            group("Start from") {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 10), count: 4), spacing: 10) {
+                    ForEach(CanvasStyle.all) { s in
+                        StyleButton(style: s, on: d.color.uppercased() == s.color && d.pattern == s.pattern && d.density == s.density && d.strength == s.strength) {
+                            d.color = s.color; d.pattern = s.pattern; d.density = s.density; d.strength = s.strength
+                        }
                     }
                 }
             }
-            Spacer(minLength: 0)
-            PatternControls(board: d.board) { patch in
-                if let v = patch["pattern"] as? String { d.pattern = v }
-                if let v = patch["density"] as? Double { d.density = v }
-                if let v = patch["strength"] as? Double { d.strength = v }
+            group("Background") { ColorField(hex: $d.color) }
+            group("Pattern") {
+                VStack(spacing: 18) {
+                    HStack(spacing: 8) {
+                        ForEach([("dots", "Dots", "Grip"), ("grid", "Grid", "Grid3x3"), ("lines", "Lines", "Lines"), ("plain", "Plain", "Square")], id: \.0) { id, name, icon in
+                            PatternTile(icon: icon, name: name, on: d.pattern == id) { d.pattern = id }
+                        }
+                    }
+                    VStack(spacing: 6) {
+                        PatternSlider(label: "Density", steps: densities, value: d.density) { d.density = $0 }
+                        PatternSlider(label: "Strength", steps: strengths, value: d.strength) { d.strength = $0 }
+                    }
+                    .modifier(Faded(on: d.pattern == "plain"))
+                }
             }
             Spacer(minLength: 0)
-            BackgroundColor(hex: $d.color, host: frame)
+            HStack(spacing: 10) {
+                Button(action: close) { HStack(spacing: 10) { Text("Cancel"); Keycap(text: "esc") }.frame(maxWidth: .infinity) }
+                    .buttonStyle(SheetButton(primary: false)).frame(width: 150)
+                Button(action: submit) { HStack(spacing: 10) { Text(isNew ? "Create canvas" : "Save"); Keycap(text: "↩") }.frame(maxWidth: .infinity) }
+                    .buttonStyle(SheetButton(primary: true))
+            }
         }
-        .frame(maxWidth: .infinity)
+    }
+
+    private func group<C: View>(_ title: String, @ViewBuilder _ c: () -> C) -> some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(title).font(.jakarta(13, 600)).foregroundStyle(Color.hex(0x9A9A96)).accessibilityAddTraits(.isHeader)
+            c()
+        }
     }
 
     private struct StyleButton: View {
@@ -166,20 +198,165 @@ struct CanvasDialog: View {
         @Environment(\.tone) private var t
         @State private var hover = false
         var body: some View {
-            let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
+            let shape = RoundedRectangle(cornerRadius: 12, style: .continuous)
             Button(action: action) {
-                BackgroundArt(board: style.board, scale: 0.45)
-                    .frame(height: 42)
-                    .clipShape(shape)
-                    .overlay(shape.strokeBorder(Color(white: 0.5, opacity: hover ? 0.5 : 0.28), lineWidth: 1))
-                    .overlay(RoundedRectangle(cornerRadius: 13.5, style: .continuous).stroke(on ? t.accent : .clear, lineWidth: 2).padding(-3))
-                    .animation(.easeOut(duration: 0.12), value: hover)
-                    .contentShape(shape)
+                VStack(alignment: .leading, spacing: 7) {
+                    BackgroundArt(board: style.board, scale: 0.5)
+                        .frame(height: 64)
+                        .clipShape(shape)
+                        .overlay(shape.strokeBorder(Color.white.opacity(0.10)))
+                        .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(on ? t.accent : .clear, lineWidth: 2).padding(-2))
+                        .offset(y: hover && !on ? -2 : 0)
+                    Text(style.id).font(.jakarta(12, 600)).foregroundStyle(on ? t.text : t.text2)
+                }
+                .contentShape(Rectangle())
+                .animation(.easeOut(duration: 0.15), value: hover)
             }
-            .buttonStyle(Plain(radius: 11, group: "styles", selected: on))
+            .buttonStyle(Plain(radius: 12, group: "styles", selected: on))
             .onHover { hover = $0 }
             .accessibilityLabel(style.id)
             .accessibilityAddTraits(on ? .isSelected : [])
+        }
+    }
+}
+
+/// The New canvas screen's colour: a field to pick saturation and brightness, a hue bar, the usual
+/// swatches and a hex field.
+private struct ColorField: View {
+    @Binding var hex: String
+    @Environment(\.tone) private var t
+    @State private var hue = 0.0
+    @State private var hexText = ""
+    @State private var typing = false
+    private static let swatches = ["#FFFFFF", "#F3EEE6", "#E9EEF8", "#DCE6D7", "#F6DDE2", "#1F3C6E", "#1E1E1D"]
+
+    var body: some View {
+        let c = ColorMath.hsv(hex)
+        VStack(spacing: 12) {
+            GeometryReader { g in
+                ZStack(alignment: .topLeading) {
+                    RoundedRectangle(cornerRadius: 12).fill(Color.hex(ColorMath.hex(HSV(h: hue, s: 1, v: 1))))
+                    RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [.white, .white.opacity(0)], startPoint: .leading, endPoint: .trailing))
+                    RoundedRectangle(cornerRadius: 12).fill(LinearGradient(colors: [.black.opacity(0), .black], startPoint: .top, endPoint: .bottom))
+                    Circle().fill(Color.hex(hex)).frame(width: 16, height: 16)
+                        .overlay(Circle().strokeBorder(.white, lineWidth: 2.5)).shadow(color: .black.opacity(0.5), radius: 2, y: 1)
+                        .offset(x: CGFloat(c.s) * g.size.width - 8, y: CGFloat(1 - c.v) * g.size.height - 8)
+                }
+                .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(Color.white.opacity(0.08)))
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    let s = min(1, max(0, v.location.x / g.size.width)), b = 1 - min(1, max(0, v.location.y / g.size.height))
+                    hex = ColorMath.hex(HSV(h: hue, s: s, v: b))
+                })
+            }
+            .frame(height: 112)
+            .accessibilityElement().accessibilityLabel("Saturation and brightness").accessibilityValue(hex)
+            GeometryReader { g in
+                let w = g.size.width - 18
+                ZStack(alignment: .leading) {
+                    Capsule().fill(LinearGradient(colors: (0...12).map { Color.hex(ColorMath.hex(HSV(h: min(359.9, Double($0) * 30), s: 1, v: 1))) }, startPoint: .leading, endPoint: .trailing))
+                        .frame(height: 12)
+                    Circle().strokeBorder(.white, lineWidth: 3).frame(width: 18, height: 18).shadow(color: .black.opacity(0.45), radius: 2, y: 1)
+                        .offset(x: CGFloat(hue / 360) * w)
+                }
+                .frame(height: 18)
+                .contentShape(Rectangle())
+                .gesture(DragGesture(minimumDistance: 0).onChanged { v in
+                    hue = min(359.9, max(0, Double((v.location.x - 9) / max(1, w)) * 360))
+                    hex = ColorMath.hex(HSV(h: hue, s: c.s > 0.04 ? c.s : 0.6, v: c.v > 0.1 ? c.v : 0.9))
+                })
+            }
+            .frame(height: 18)
+            .accessibilityElement().accessibilityLabel("Hue").accessibilityValue("\(Int(hue)) degrees")
+            HStack(spacing: 8) {
+                ForEach(Self.swatches, id: \.self) { s in
+                    Button { hex = s } label: {
+                        RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Color.hex(s)).frame(width: 26, height: 26)
+                            .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.white.opacity(0.14)))
+                            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(hex.uppercased() == s ? t.accent : .clear, lineWidth: 1.5).padding(-3))
+                    }
+                    .buttonStyle(Plain(radius: 8)).accessibilityLabel("Background \(s)")
+                }
+                Spacer(minLength: 0)
+                HStack(spacing: 6) {
+                    RoundedRectangle(cornerRadius: 5).fill(Color.hex(hex)).frame(width: 18, height: 18)
+                        .overlay(RoundedRectangle(cornerRadius: 5).strokeBorder(Color.white.opacity(0.22)))
+                    Text("#").font(.jakarta(13, 600)).foregroundStyle(t.text3)
+                    DialogField(placeholder: "FFFFFF", accessibilityName: "Hex colour", text: $hexText, focused: $typing, tone: t,
+                                onSubmit: { apply() }, onCancel: { hexText = String(hex.dropFirst()) }, autoFocus: false)
+                        .frame(width: 58)
+                        .onChange(of: hexText) { _ in apply() }
+                }
+                .padding(.leading, 6).padding(.trailing, 6).frame(width: 108, height: 30)
+                .background(RoundedRectangle(cornerRadius: 8).fill(Color.hex(0x232322)))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(typing ? t.accent : Color.hex(0x363634), lineWidth: typing ? 1.5 : 1))
+            }
+        }
+        .onAppear { read() }
+        .onChange(of: hex) { _ in read() }
+    }
+
+    private func read() {
+        let c = ColorMath.hsv(hex)
+        if c.s > 0.02 { hue = c.h }
+        if !typing { hexText = String(hex.dropFirst()).uppercased() }
+    }
+
+    private func apply() {
+        let t = hexText.uppercased().filter { "0123456789ABCDEF".contains($0) }
+        if t.count == 6, "#" + t != hex.uppercased() { hex = "#" + t }
+    }
+}
+
+private struct PatternTile: View {
+    let icon: String, name: String, on: Bool
+    let action: () -> Void
+    @Environment(\.tone) private var t
+    @State private var hover = false
+    var body: some View {
+        Button(action: action) {
+            VStack(spacing: 6) {
+                Icon(icon, size: 17)
+                Text(name).font(.jakarta(12, 600))
+            }
+            .foregroundStyle(on || hover ? t.text : t.text3)
+            .frame(maxWidth: .infinity).frame(height: 64)
+            .background(RoundedRectangle(cornerRadius: 12).fill(on || hover ? t.surfaceHover : t.surface))
+            .overlay(RoundedRectangle(cornerRadius: 12).strokeBorder(on ? t.accent : .clear, lineWidth: 1.5))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(Plain(radius: 12, group: "patterns", selectsOnFocus: true, selected: on))
+        .onHover { hover = $0 }
+        .accessibilityLabel(name)
+        .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// A key's name inside a button.
+private struct Keycap: View {
+    let text: String
+    var body: some View {
+        Text(text).font(.jakarta(11, 600)).padding(.horizontal, 6).padding(.bottom, 1)
+            .frame(minWidth: 22, minHeight: 20)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color.white.opacity(0.14)))
+            .accessibilityHidden(true)
+    }
+}
+
+private struct SheetButton: ButtonStyle {
+    let primary: Bool
+    func makeBody(configuration: Configuration) -> some View { Face(configuration: configuration, primary: primary) }
+    private struct Face: View {
+        let configuration: Configuration, primary: Bool
+        @Environment(\.tone) private var t
+        @State private var hover = false
+        var body: some View {
+            configuration.label.font(.jakarta(15, 600)).foregroundStyle(primary ? t.accentText : t.text)
+                .frame(height: 46)
+                .background(RoundedRectangle(cornerRadius: 12, style: .continuous)
+                    .fill(primary ? t.accent.opacity(hover ? 0.9 : 1) : (hover ? Color.hex(0x363634) : Color.hex(0x2E2E2D))))
+                .scaleEffect(configuration.isPressed ? 0.985 : 1)
+                .onHover { hover = $0 }
         }
     }
 }

@@ -19,7 +19,7 @@ private enum Ink {
 }
 
 /// The example pictures, from the app's resources (or the source folder in a debug build).
-private enum Samples {
+enum Samples {
     static let images: [NSImage] = (1...5).map { n in
         let name = "onboarding/c\(n).jpg"
         if let url = Bundle.main.resourceURL?.appendingPathComponent(name), let img = NSImage(contentsOf: url) { return img }
@@ -58,7 +58,8 @@ struct OnboardingView: View {
                 Color.clear.frame(width: Self.W, height: Self.H)
                 copy
                 stage.offset(x: 600, y: 130).id(step).transition(.opacity.combined(with: .offset(x: 18)))
-                Button("Skip tour", action: close).buttonStyle(QuietButton()).offset(x: Self.W - 120, y: 16)
+                Button(action: close) { HStack(spacing: 8) { Text("Skip tour"); KeyHint(text: "esc", onDark: false) }.fixedSize() }
+                    .buttonStyle(QuietButton()).offset(x: Self.W - 150, y: 16)
             }
             .frame(width: Self.W, height: Self.H)
             .scaleEffect(k)
@@ -306,12 +307,14 @@ struct OnboardingView: View {
                 }
             }
             HStack(spacing: 8) {
-                Button("Back") { go(step - 1) }.buttonStyle(TourButton(primary: false))
+                Button { go(step - 1) } label: { HStack(spacing: 10) { Text("Back"); KeyHint(text: "←", onDark: false) }.fixedSize() }.buttonStyle(TourButton(primary: false))
                     .opacity(step > 0 ? 1 : 0).allowsHitTesting(step > 0).accessibilityHidden(step == 0)
-                Button(action: next) { Text(["Show me around", "Next", "Next", "Next", "Next", "New canvas"][step]).frame(width: 128) }
+                Button(action: next) {
+                    HStack(spacing: 10) { Text(["Show me around", "Next", "Next", "Next", "Next", "New canvas"][step]); KeyHint(text: "↩", onDark: true) }.frame(width: 176)
+                }
                     .buttonStyle(TourButton(primary: true))
             }
-            .frame(width: 260, alignment: .trailing)
+            .frame(width: 340, alignment: .trailing)
         }
         .padding(.leading, 96).padding(.trailing, 80)
         .frame(width: Self.W, height: 112)
@@ -653,6 +656,17 @@ private struct QuietButton: ButtonStyle {
             configuration.label.font(.jakarta(13, 600)).foregroundStyle(Ink.muted).padding(.horizontal, 12).frame(height: 30)
                 .background(RoundedRectangle(cornerRadius: 8).fill(hover ? Color.hex(0xEDEDEB) : .clear)).onHover { hover = $0 }
         }
+    }
+}
+
+/// A key's name inside a button, as on the New canvas screen: small and quiet.
+private struct KeyHint: View {
+    let text: String, onDark: Bool
+    var body: some View {
+        Text(text).font(.jakarta(11, 600)).foregroundStyle(onDark ? Color.white.opacity(0.85) : Ink.muted)
+            .padding(.horizontal, 6).frame(minWidth: 20, minHeight: 20)
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(onDark ? Color.white.opacity(0.16) : Color.black.opacity(0.07)))
+            .accessibilityHidden(true)
     }
 }
 

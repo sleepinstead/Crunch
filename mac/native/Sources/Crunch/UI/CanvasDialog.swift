@@ -274,6 +274,11 @@ private struct ColorField: View {
             }
             .frame(height: 18)
             .accessibilityElement().accessibilityLabel("Hue").accessibilityValue("\(Int(hue)) degrees")
+            .accessibilityAdjustableAction { d in
+                hue = d == .increment ? min(359.9, hue + 10) : max(0, hue - 10)
+                let c = ColorMath.hsv(hex)
+                hex = ColorMath.hex(HSV(h: hue, s: c.s > 0.04 ? c.s : 0.6, v: c.v > 0.1 ? c.v : 0.9))
+            }
             HStack(spacing: 8) {
                 ForEach(Self.swatches, id: \.self) { s in
                     Button { hex = s } label: {

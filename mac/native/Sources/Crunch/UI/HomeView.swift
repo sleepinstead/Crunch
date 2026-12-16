@@ -45,6 +45,12 @@ struct HomeView: View {
                     .overlay(alignment: .top) {
                         if canvases.isEmpty && !model.homeQuery.isEmpty {
                             Text("No canvases match").font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text3).padding(.top, 140)
+                        } else if model.projects.isEmpty && model.loaded {
+                            VStack(spacing: 6) {
+                                Text("No canvases yet").font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(t.text)
+                                Text("Make one to start collecting.").font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text3)
+                            }
+                            .padding(.top, 160)
                         }
                     }
                 }
@@ -84,9 +90,14 @@ struct HomeView: View {
 private struct FilterRow: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
+    private var heading: String {
+        let all = model.projects.count
+        if !model.homeQuery.trimmingCharacters(in: .whitespaces).isEmpty { return "\(model.homeCanvases.count) of \(all)" }
+        return all == 1 ? "1 canvas" : "\(all) canvases"
+    }
     var body: some View {
         HStack(spacing: 8) {
-            Text(model.projects.count == 1 ? "1 canvas" : "\(model.projects.count) canvases")
+            Text(heading)
                 .font(.jakarta(24, 800)).kerning(-0.7).foregroundStyle(t.text).accessibilityAddTraits(.isHeader)
             Spacer()
             HStack(spacing: 2) {
@@ -183,32 +194,6 @@ private struct ListHeader: View {
     }
 }
 
-/// The list's first row: makes a new canvas, as the big plus does in the grid.
-private struct NewCanvasRow: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.tone) private var t
-    @State private var hover = false
-    var body: some View {
-        Button { model.newBoard() } label: {
-            HStack(spacing: 14) {
-                RoundedRectangle(cornerRadius: 10, style: .continuous).fill(hover ? t.surfaceHover : t.surface)
-                    .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(hover ? t.borderStrong : t.border, lineWidth: 1))
-                    .overlay(Icon("Plus", size: 20).foregroundStyle(hover ? t.text : t.text3))
-                    .frame(width: 44, height: 44)
-                Text("New canvas").font(.jakarta(TypeSize.body, 600)).foregroundStyle(hover ? t.text : t.text2)
-                Spacer()
-            }
-            .padding(.horizontal, 10).padding(.vertical, 8)
-            .background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(hover ? t.surfaceHover : .clear))
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(Plain(radius: Metric.Radius.group))
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover)
-        .focusItem("canvas-new-row", group: Card.group, radius: Metric.Radius.group, activate: { model.newBoard() }, onKey: { Card.rows($0, "canvas-new-row", model.chrome) })
-        .accessibilityLabel("New canvas")
-    }
-}
 
 /// A canvas as a row (list view): a rounded square preview, its name and when it was last used.
 private struct CanvasRow: View, Equatable {
@@ -290,7 +275,7 @@ private struct SearchBox: View {
         HStack(spacing: 6) {
             Icon("Search", size: 14).foregroundStyle(t.text3)
             DialogField(placeholder: "Search canvases", accessibilityName: "Search canvases", text: $model.homeQuery, focused: $focused, tone: t,
-                        onSubmit: {}, onCancel: { model.homeQuery = ""; model.window?.makeFirstResponder(nil) })
+                        onSubmit: {}, onCancel: { model.homeQuery = ""; model.window?.makeFirstResponder(nil) }, autoFocus: false)
             if model.homeQuery.isEmpty {
                 // Its shortcut, until it has the keyboard.
                 if !focused, let k = model.key("search") { Kbd(text: k).accessibilityHidden(true).padding(.trailing, 4) }
@@ -324,32 +309,6 @@ private enum Card {
     }
 }
 
-private struct NewCanvasCard: View {
-    @EnvironmentObject var model: AppModel
-    @Environment(\.tone) private var t
-    @State private var hover = false
-    var body: some View {
-        let shape = RoundedRectangle(cornerRadius: Card.radius, style: .continuous)
-        Button { model.newBoard() } label: {
-            shape.fill(hover ? t.surfaceHover : t.surface)
-                .overlay(shape.strokeBorder(hover ? t.borderStrong : t.border, lineWidth: 1))
-                .overlay(Icon("Plus", size: 56).foregroundStyle(hover ? t.text : t.text3))
-                .aspectRatio(1, contentMode: .fit)
-                .contentShape(shape)
-        }
-        .buttonStyle(PressLook())
-        .focusItem("canvas-new", group: Card.group, radius: Card.radius, activate: { model.newBoard() }, onKey: { Card.rows($0, "canvas-new", model.chrome) })
-        .onHover { hover = $0 }
-        .animation(.easeOut(duration: 0.12), value: hover)
-        .accessibilityLabel("New canvas")
-    }
-
-    private struct PressLook: ButtonStyle {
-        func makeBody(configuration: Configuration) -> some View {
-            configuration.label.scaleEffect(configuration.isPressed ? 0.985 : 1).animation(.easeOut(duration: 0.1), value: configuration.isPressed)
-        }
-    }
-}
 
 private struct CanvasCard: View, Equatable {
     static func == (a: Self, b: Self) -> Bool {
@@ -631,6 +590,7 @@ private final class CanvasFile: NSFilePromiseProvider, NSFilePromiseProviderDele
 private struct SelectionBar: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.motion) private var motion
+    @Environment(\.tone) private var t
     var body: some View {
         let n = model.homeSelection.count
         let picked = model.homeCanvases.filter { model.homeSelection.contains($0.id) }
@@ -645,7 +605,7 @@ private struct SelectionBar: View {
                 }
                 .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
                 .fixedSize()
-                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.hex(0x191919)).shadow(color: .black.opacity(0.25), radius: 15, y: 10))
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.hex(t.dark ? 0x2C2C2B : 0x191919)).shadow(color: .black.opacity(t.dark ? 0.5 : 0.25), radius: 15, y: 10))
                 .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
                 .chrome()
                 .transition(.opacity.combined(with: .offset(y: 10)))

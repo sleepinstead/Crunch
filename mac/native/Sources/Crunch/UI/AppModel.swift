@@ -60,7 +60,10 @@ final class AppModel: ObservableObject {
     @Published var sidebarOpen = false
     /// The home page: canvases picked with a click, the search, and the order.
     @Published var homeSelection: Set<String> = []
-    @Published var homeQuery = ""
+    /// Picked canvases a search hides are let go, so what the selection bar acts on is what it counts.
+    @Published var homeQuery = "" {
+        didSet { if !homeSelection.isEmpty { homeSelection.formIntersection(homeCanvases.map(\.id)) } }
+    }
     @Published var homeSort = UserDefaults.standard.string(forKey: "crunch.homeSort") ?? "recent" {
         didSet { UserDefaults.standard.set(homeSort, forKey: "crunch.homeSort") }
     }

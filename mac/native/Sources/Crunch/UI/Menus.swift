@@ -21,9 +21,9 @@ enum Menus {
             MenuEntry(label: "Paste", icon: "ClipboardPaste", shortcut: "⌘V") { model.paste(at: at) },
             MenuEntry(label: "Upload images…", icon: "Upload") { model.chooseUpload(at: at) },
             MenuEntry(label: "Add from URL…", icon: "Link2") { model.urlDialog = at },
-            MenuEntry(label: "Add text", icon: "Type", shortcut: model.key("addText")) { model.cmd("createText", ["wx": m.world.x, "wy": m.world.y]) },
-            MenuEntry(label: "Add sticky note", icon: "StickyNote", shortcut: model.key("addNote")) { model.cmd("addNote", ["wx": m.world.x, "wy": m.world.y]) },
-            MenuEntry(label: "Add shape", icon: "Shapes", shortcut: model.key("addShape")) { model.openShapes(at: m.world) },
+            MenuEntry(label: "Add text", icon: "sf:textformat", shortcut: model.key("addText")) { model.cmd("createText", ["wx": m.world.x, "wy": m.world.y]) },
+            MenuEntry(label: "Add sticky note", icon: "sf:note.text", shortcut: model.key("addNote")) { model.cmd("addNote", ["wx": m.world.x, "wy": m.world.y]) },
+            MenuEntry(label: "Add shape", icon: "sf:square.on.circle", shortcut: model.key("addShape")) { model.openShapes(at: m.world) },
             .sep,
             MenuEntry(label: "Select all", icon: "MousePointer2", shortcut: "⌘A", disabled: model.items.isEmpty) { model.cmd("selectAll") },
             MenuEntry(label: "Zoom to fit", icon: "Maximize", shortcut: model.key("zoomToFit")) { model.cmd("zoomToFit") },
@@ -45,7 +45,7 @@ enum Menus {
         out.append(MenuEntry(label: "Rotate 90°", icon: "RotateCw", shortcut: model.key("rotate90")) { model.cmd("rotate", ["by": 90.0]) })
         if sel.contains(where: { $0.degrees != 0 }) { out.append(MenuEntry(label: "Reset rotation", icon: "RotateCcw") { model.cmd("rotate") }) }
         out.append(.sep)
-        if let one, one.isText, !one.isLine { out.append(MenuEntry(label: "Edit text", icon: "Type", shortcut: "↵") { model.cmd("editText") }) }
+        if let one, one.isText, !one.isLine { out.append(MenuEntry(label: "Edit text", icon: "sf:textformat", shortcut: "↵") { model.cmd("editText") }) }
         if sel.contains(where: { !$0.isText }) { out.append(MenuEntry(label: "Copy", icon: "Copy", shortcut: "⌘C") { model.copySelection() }) }
         out.append(MenuEntry(label: "Duplicate", icon: "CopyPlus", shortcut: model.key("duplicate")) { model.cmd("duplicate") })
         if let one, !one.isText {

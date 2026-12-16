@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A Lucide icon (the set the web interface used), drawn from its SVG geometry with Lucide's
-/// 2 pt round stroke, scaled with the icon like an SVG.
+/// An interface icon: one of Apple's SF Symbols, chosen by the name the interface uses (the Lucide
+/// names from the web version, kept as the icons' ids), or by "sf:" and a symbol's own name
+/// ("sf:note.text"). On a Mac without that symbol it falls back to the Lucide drawing.
 struct Icon: View {
     let name: String
     var size: CGFloat = 16
@@ -12,10 +13,112 @@ struct Icon: View {
     }
 
     var body: some View {
-        IconShape(name: name)
-            .stroke(style: StrokeStyle(lineWidth: 2 * size / 24, lineCap: .round, lineJoin: .round))
-            .frame(width: size, height: size)
+        if let symbol = Self.symbol(for: name) {
+            Image(systemName: symbol)
+                .font(.system(size: size * 0.86, weight: .regular))
+                .imageScale(.medium)
+                .frame(width: size, height: size)
+        } else {
+            IconShape(name: name)
+                .stroke(style: StrokeStyle(lineWidth: 2 * size / 24, lineCap: .round, lineJoin: .round))
+                .frame(width: size, height: size)
+        }
     }
+
+    /// The SF Symbol for an icon, when this Mac has it.
+    static func symbol(for name: String) -> String? {
+        let s = name.hasPrefix("sf:") ? String(name.dropFirst(3)) : symbols[name]
+        guard let s else { return nil }
+        if let known = present[s] { return known ? s : nil }
+        let ok = NSImage(systemSymbolName: s, accessibilityDescription: nil) != nil
+        present[s] = ok
+        return ok ? s : nil
+    }
+    /// Which symbols this Mac has (asked once each, on the main thread where icons are drawn).
+    private static var present: [String: Bool] = [:]
+
+    /// Each interface icon's SF Symbol.
+    static let symbols: [String: String] = [
+        "Ellipsis": "ellipsis",
+        "Corners": "square.dashed",
+        "CornerTL": "arrow.up.left",
+        "CornerTR": "arrow.up.right",
+        "CornerBR": "arrow.down.right",
+        "CornerBL": "arrow.down.left",
+        "Shadow": "square.filled.on.square",
+        "House": "house",
+        "Lines": "line.3.horizontal",
+        "X": "xmark",
+        "ArrowDownToLine": "arrow.down.to.line",
+        "ArrowUpToLine": "arrow.up.to.line",
+        "ClipboardPaste": "doc.on.clipboard",
+        "Copy": "doc.on.doc",
+        "CopyPlus": "plus.square.on.square",
+        "ExternalLink": "arrow.up.right.square",
+        "Image": "photo",
+        "Link2": "link",
+        "Maximize": "arrow.up.left.and.arrow.down.right",
+        "RotateCcw": "arrow.counterclockwise",
+        "RotateCw": "arrow.clockwise",
+        "MousePointer2": "cursorarrow",
+        "Trash2": "trash",
+        "Group": "rectangle.3.group",
+        "Ungroup": "rectangle.dashed",
+        "Upload": "square.and.arrow.up",
+        "Pipette": "eyedropper",
+        "ChevronLeft": "chevron.left",
+        "ChevronRight": "chevron.right",
+        "ChevronDown": "chevron.down",
+        "Check": "checkmark",
+        "Grid3x3": "square.grid.3x3",
+        "Grip": "line.3.horizontal",
+        "Keyboard": "keyboard",
+        "Settings": "gearshape",
+        "Bold": "bold",
+        "Italic": "italic",
+        "Underline": "underline",
+        "LayoutGrid": "square.grid.2x2",
+        "ArrowUp": "arrow.up",
+        "ArrowDown": "arrow.down",
+        "List": "list.bullet",
+        "AlignLeft": "text.alignleft",
+        "AlignCenter": "text.aligncenter",
+        "AlignRight": "text.alignright",
+        "FoldVertical": "align.vertical.center",
+        "Archive": "archivebox",
+        "Minus": "minus",
+        "Pencil": "pencil",
+        "Plus": "plus",
+        "Search": "magnifyingglass",
+        "Square": "square",
+        "ArrowRight": "arrow.right",
+        "AlignCenterHorizontal": "align.vertical.center",
+        "AlignCenterVertical": "align.horizontal.center",
+        "AlignEndHorizontal": "align.vertical.bottom",
+        "AlignEndVertical": "align.horizontal.right",
+        "AlignHorizontalDistributeCenter": "distribute.horizontal.center",
+        "AlignStartHorizontal": "align.vertical.top",
+        "AlignStartVertical": "align.horizontal.left",
+        "AlignVerticalDistributeCenter": "distribute.vertical.center",
+        "BringToFront": "square.3.layers.3d.top.filled",
+        "Eye": "eye",
+        "EyeOff": "eye.slash",
+        "Frame": "rectangle.3.group",
+        "Layers": "square.3.layers.3d",
+        "Lock": "lock",
+        "LockOpen": "lock.open",
+        "PanelLeft": "sidebar.left",
+        "PanelLeftClose": "sidebar.left",
+        "SendToBack": "square.3.layers.3d.bottom.filled",
+        "SlidersHorizontal": "slider.horizontal.3",
+        "Focus": "scope",
+        "Blend": "circle.lefthalf.filled",
+        "ImageOff": "photo.badge.exclamationmark",
+        "Download": "square.and.arrow.down",
+        "RefreshCw": "arrow.clockwise",
+        "FolderOpen": "folder",
+        "Info": "info.circle"
+    ]
 }
 
 struct IconShape: Shape {

@@ -385,7 +385,7 @@ private struct LayerThumb: View {
             switch row.kind {
             case .group: Icon("Frame", size: 13).foregroundStyle(t.text2)
             case .item(let it, _):
-                if let s = it.shape { ShapeGlyph(style: s, line: 1.2).padding(3) } else if let n = it.note { Color.hex(n.hex).overlay(Icon("StickyNote", size: 13).foregroundStyle(Color.black.opacity(0.65))) } else if it.isText { Icon("Type", size: 13).foregroundStyle(t.text2) } else {
+                if let s = it.shape { ShapeGlyph(style: s, line: 1.2).padding(3) } else if let n = it.note { Color.hex(n.hex).overlay(Icon("sf:note.text", size: 13).foregroundStyle(Color.black.opacity(0.65))) } else if it.isText { Icon("sf:textformat", size: 13).foregroundStyle(t.text2) } else {
                     Icon("Image", size: 13).foregroundStyle(t.text2)
                     if let image { Image(decorative: image, scale: 2).resizable().scaledToFill() }
                 }
@@ -507,8 +507,9 @@ struct DesignTab: View {
                         arrangeBtn("Group", "Group", model.key("group"), disabled: sel.count < 2) { model.cmd("group") }
                     }
                     let allLocked = sel.allSatisfy(\.isLocked), allHidden = sel.allSatisfy(\.isHidden)
-                    arrangeBtn(allLocked ? "LockOpen" : "Lock", allLocked ? "Unlock" : "Lock", model.key("lock")) { model.cmd("toggleFlag", ["ids": ids, "flag": "locked"]) }
-                    arrangeBtn(allHidden ? "Eye" : "EyeOff", allHidden ? "Show" : "Hide", model.key("hide")) { model.cmd("toggleFlag", ["ids": ids, "flag": "hidden"]) }
+                    // Each shows the selection's state (a closed lock: locked), lit while it is on.
+                    arrangeBtn(allLocked ? "Lock" : "LockOpen", allLocked ? "Unlock" : "Lock", model.key("lock"), on: allLocked) { model.cmd("toggleFlag", ["ids": ids, "flag": "locked"]) }
+                    arrangeBtn(allHidden ? "EyeOff" : "Eye", allHidden ? "Show" : "Hide", model.key("hide"), on: allHidden) { model.cmd("toggleFlag", ["ids": ids, "flag": "hidden"]) }
                     let shadowed = !images.isEmpty && images.allSatisfy { $0.shadow ?? model.settings.imageShadow }
                     arrangeBtn("Shadow", shadowed ? "Remove shadow" : "Add shadow", nil, on: shadowed, disabled: images.isEmpty) {
                         model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: images.map { ($0.id, ["shadow": !shadowed]) })])

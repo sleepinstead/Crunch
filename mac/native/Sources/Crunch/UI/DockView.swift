@@ -95,9 +95,9 @@ struct AddMenu: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         MenuList(entries: [
-            MenuEntry(label: "Text", icon: "Type", shortcut: model.key("addText")) { model.cmd("textTool", ["on": true]) },
-            MenuEntry(label: "Sticky note", icon: "StickyNote", shortcut: model.key("addNote")) { model.cmd("addNote") },
-            MenuEntry(label: "Shape", icon: "Shapes", shortcut: model.key("addShape")) { model.openShapes() },
+            MenuEntry(label: "Text", icon: "sf:textformat", shortcut: model.key("addText")) { model.cmd("textTool", ["on": true]) },
+            MenuEntry(label: "Sticky note", icon: "sf:note.text", shortcut: model.key("addNote")) { model.cmd("addNote") },
+            MenuEntry(label: "Shape", icon: "sf:square.on.circle", shortcut: model.key("addShape")) { model.openShapes() },
         ], onClose: { model.popover = nil }, minWidth: 180)
     }
 }

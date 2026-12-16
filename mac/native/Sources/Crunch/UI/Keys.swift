@@ -196,7 +196,7 @@ extension AppModel {
         if tour || modalOpen { return action == #selector(AppDelegate.showAbout(_:)) || action == #selector(AppDelegate.revealLibrary(_:)) || action == #selector(AppDelegate.contact(_:)) }
         if home {
             typealias A = AppDelegate
-            let canvasOnly: [Selector] = [#selector(A.goHome(_:)), #selector(A.addImages(_:)), #selector(A.addFromURL(_:)), #selector(A.addText(_:)), #selector(A.addNote(_:)),
+            let canvasOnly: [Selector] = [#selector(A.goHome(_:)), #selector(A.addImages(_:)), #selector(A.addFromURL(_:)), #selector(A.addText(_:)), #selector(A.addNote(_:)), #selector(A.addShape(_:)),
                                           #selector(A.duplicateLayers(_:)), #selector(A.groupLayers(_:)), #selector(A.ungroupLayers(_:)), #selector(A.bringToFront(_:)), #selector(A.sendToBack(_:)),
                                           #selector(A.rotate90(_:)), #selector(A.toggleLock(_:)), #selector(A.toggleHide(_:)), #selector(A.toggleSidebar(_:)), #selector(A.canvasSettings(_:)), #selector(A.exportCanvas(_:)), #selector(A.exportImage(_:)), #selector(A.exportPDF(_:)), #selector(A.present(_:)),
                                           #selector(A.zoomIn(_:)), #selector(A.zoomOut(_:)), #selector(A.actualSize(_:)), #selector(A.zoomToFit(_:))]

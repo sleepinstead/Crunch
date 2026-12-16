@@ -91,7 +91,9 @@ final class CanvasPreviews: ObservableObject {
             ctx.setAlpha(it.opacity ?? 1)
             ctx.beginTransparencyLayer(auxiliaryInfo: nil)
             let box = CGRect(x: 0, y: 0, width: it.w, height: it.h)
-            if it.isNote {
+            if it.isShape {
+                ShapeItemLayer.draw(it, in: ctx, dark: dark)
+            } else if it.isNote {
                 let k = fit.zoom * pixels
                 ctx.setShadow(offset: CGSize(width: 0, height: -3 * k), blur: 8 * k, color: CGColor(gray: 0, alpha: 0.28))
                 ctx.setFillColor(Colors.cg(it.note?.hex ?? NoteStyle.hex("yellow")))

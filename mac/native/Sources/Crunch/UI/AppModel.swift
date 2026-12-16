@@ -93,7 +93,17 @@ final class AppModel: ObservableObject {
     private var updatePoll: Timer?
     private var updateTimer: Timer?
     @Published var menu: ContextMenuState?
-    @Published var popover: String?  // add | background | zoom
+    @Published var popover: String?  // add | shapes | background | zoom
+    /// Where a shape chosen in the picker goes (a right-click's point); nil: the middle of the view.
+    var shapeAt: CGPoint?
+
+    /// The shapes picker, over the dock's +.
+    func openShapes(at world: CGPoint? = nil) {
+        guard !home, canvas.store != nil else { return }
+        menu = nil
+        shapeAt = world
+        popover = "shapes"
+    }
     @Published var trashConfirm: TrashConfirm? { didSet { if trashConfirm != nil { modalOpened() } } }
     /// The pointer is on the toasts.
     var toastsHeld = false

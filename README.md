@@ -24,6 +24,8 @@ Crunch updates itself after that. It needs macOS 13 or later.
 - **Arrange freely.** Move, resize and rotate images. They snap to each other's edges as you drag.
 - **Group and organise.** Group images, name them, lock or hide them from the sidebar (⌘S).
 - **Add words.** Write text next to your images, or press N for a sticky note.
+- **Draw shapes.** Press S for squares, circles, stars, arrows, lines and more. Give them a fill, an outline and
+  text inside.
 - **Pick colours.** Select images to see their colour palette, and click a colour to copy it.
 - **Present.** Show a canvas full screen with nothing else on it (⇧⌘P).
 - **Share.** Export the selection or a whole canvas as a PNG or PDF.
@@ -39,7 +41,7 @@ Every canvas lives on the home page (⌘↑). From there you can:
 - Click canvases to select them, then export, duplicate or delete them together. Double-click to open one.
 - Drag a canvas to reorder it, or drag it into the Finder to save a copy.
 
-Deleted something by mistake? Images and notes wait in **Recently deleted** until you restore them, and a
+Deleted something by mistake? Images, notes and shapes wait in **Recently deleted** until you restore them, and a
 deleted canvas can be brought back with **Undo**.
 
 ## Shortcuts
@@ -51,6 +53,7 @@ deleted canvas can be brought back with **Undo**.
 | ⌘ + scroll, or pinch | Zoom |
 | ⌘S | Show or hide the sidebar |
 | N | Add a sticky note |
+| S | Add a shape |
 | ⌘G / ⇧⌘G | Group / ungroup |
 | ⌘D | Duplicate |
 | ⌘Z / ⇧⌘Z | Undo / redo |

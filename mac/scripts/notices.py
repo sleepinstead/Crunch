@@ -39,7 +39,7 @@ while todo:
     seen.add(i)
     for d in nodes[i]["deps"]:
         if any(k["kind"] in (None, "normal") for k in d["dep_kinds"]): todo.append(d["pkg"])
-crates = sorted((pkgs[i] for i in seen - ours), key=lambda p: p["name"])
+crates = sorted((pkgs[i] for i in seen - ours), key=lambda p: (p["name"], p["version"]))
 
 texts = {}   # licence text -> crates that ship it
 for p in crates:

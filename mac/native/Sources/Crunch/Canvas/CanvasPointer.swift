@@ -340,7 +340,7 @@ extension CanvasView {
             let sx = (dx * c + dy * s) * g.dirX
             let sy = (-dx * s + dy * c) * g.dirY
             let r = g.ratio
-            if before.isNote {
+            if before.isBox {
                 resizeNote(g, before, sx: sx, sy: sy, keepShape: mods.contains(.shift), snapOK: snapOK)
                 drawOverlay()
                 return
@@ -383,7 +383,7 @@ extension CanvasView {
                 let cx = g.ax + (it.x + it.w / 2 - g.ax) * k, cy = g.ay + (it.y + it.h / 2 - g.ay) * k
                 var n = it
                 n.w = it.w * k; n.h = it.h * k; n.x = cx - n.w / 2; n.y = cy - n.h / 2
-                if it.isText && !it.isNote { n.fontSize = (it.fontSize ?? 24) * k }
+                if it.isText && !it.isBox { n.fontSize = (it.fontSize ?? 24) * k }
                 change[it.id] = n
             }
             store.show(change)
@@ -419,7 +419,7 @@ extension CanvasView {
     /// their text stays its size. `sx`, `sy`: the pointer from the opposite side, in the note's frame.
     private func resizeNote(_ g: Gesture, _ before: CanvasItem, sx: Double, sy: Double, keepShape: Bool, snapOK: Bool) {
         guard let store else { return }
-        let least = NoteStyle.minSide
+        let least = before.isShape ? ShapeStyle.minSide : NoteStyle.minSide
         var w = g.dirX == 0 ? before.w : max(least, sx)
         var h = g.dirY == 0 ? before.h : max(least, sy)
         let locked = keepShape && g.dirX != 0 && g.dirY != 0
@@ -511,6 +511,7 @@ extension CanvasView {
             store.select([it.id])
             return
         }
+        if it.isLine { return }
         if it.isText { startEdit(it.id) } else { fit(it.bounds, maxZoom: max(1, it.naturalW / it.w)) }
     }
 

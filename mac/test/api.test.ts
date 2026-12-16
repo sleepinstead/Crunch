@@ -167,6 +167,30 @@ test('a sticky note keeps its colour and style, through Recently deleted too', a
   assert.deepEqual((await get('note1')).note, note);
 });
 
+test('a shape keeps its outline, fill and stroke, through Recently deleted too', async () => {
+  const star = { type: 'star', fill: '#FFD84D', stroke: '#191919', width: 3 };
+  const put = await s.call('PUT', '/api/items', [
+    text('shape1', { text: 'Hi', shape: star, note: { color: 'yellow' } }),
+    text('shape2', { text: '', shape: { type: 'arrow', fill: '#FF0000', width: 99 } }),
+    text('shape3', { shape: { type: 'blob', fill: '#FFFFFF' } }),
+    text('shape4', { shape: { type: 'circle', fill: 'red', stroke: 'blue', width: -2 } }),
+  ]);
+  assert.equal(put.status, 200);
+  const get = async (id: string) =>
+    (await s.call('GET', `/api/projects/${project}/items`)).data.find((i: { id: string }) => i.id === id);
+  assert.deepEqual((await get('shape1')).shape, star);
+  assert.deepEqual((await get('shape2')).shape, { type: 'arrow', fill: null, stroke: '#191919', width: 40 }, 'a line has no fill');
+  assert.equal((await get('shape3')).shape, null, 'an unknown outline is no shape');
+  assert.deepEqual((await get('shape4')).shape, { type: 'circle', fill: null, stroke: '#191919', width: 0 });
+  await s.call('DELETE', '/api/items', { ids: ['shape1'] });
+  const entry = (await s.call('GET', '/api/trash')).data.find((e: { id: string }) => e.id === 'shape1');
+  assert.deepEqual(entry.shape, star);
+  await s.call('POST', '/api/trash/restore', { ids: ['shape1'], fallbackProjectId: project });
+  assert.deepEqual((await get('shape1')).shape, star);
+  // An image is never a shape.
+  assert.equal((await s.call('GET', `/api/projects/${project}/items`)).data.filter((i: { kind: string; shape: unknown }) => i.kind === 'image' && i.shape).length, 0);
+});
+
 test('a text layer keeps only a known font family', async () => {
   await s.call('PUT', '/api/items', [text('fam1', { fontFamily: 'mono' }), text('fam2', { fontFamily: 'comic' })]);
   const items = (await s.call('GET', `/api/projects/${project}/items`)).data;
@@ -226,6 +250,7 @@ test('a canvas duplicates with its layers and groups', async () => {
   await s.call('PUT', '/api/items', [
     { ...text('dup1'), projectId: from, groupId: 'dup-g' },
     { ...text('dup2', { note: { color: 'blue' } }), projectId: from },
+    { ...text('dup3', { shape: { type: 'heart', fill: '#F2665E' } }), projectId: from },
   ]);
   const copy = await s.call('POST', `/api/projects/${from}/duplicate`, {});
   assert.equal(copy.status, 201);
@@ -233,13 +258,14 @@ test('a canvas duplicates with its layers and groups', async () => {
   assert.deepEqual(copy.data.look, { strength: 0.5 });
   const items = (await s.call('GET', `/api/projects/${copy.data.id}/items`)).data;
   const groups = (await s.call('GET', `/api/projects/${copy.data.id}/groups`)).data;
-  assert.equal(items.length, 2);
+  assert.equal(items.length, 3);
   assert.ok(!items.some((i: { id: string }) => i.id.startsWith('dup')));
+  assert.equal(items.find((i: { shape: { type: string } | null }) => i.shape)?.shape.type, 'heart');
   assert.equal(items.filter((i: { note: unknown }) => i.note).length, 1);
   assert.equal(groups.length, 1);
   assert.notEqual(groups[0].id, 'dup-g');
   assert.ok(items.some((i: { groupId: string }) => i.groupId === groups[0].id));
-  assert.equal((await s.call('GET', `/api/projects/${from}/items`)).data.length, 2);
+  assert.equal((await s.call('GET', `/api/projects/${from}/items`)).data.length, 3);
   assert.equal((await s.call('POST', '/api/projects/nope/duplicate', {})).status, 404);
   await s.call('DELETE', `/api/projects/${from}`);
   await s.call('DELETE', `/api/projects/${copy.data.id}`);

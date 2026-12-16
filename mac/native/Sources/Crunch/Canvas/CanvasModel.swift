@@ -54,6 +54,8 @@ struct CanvasItem: Codable, Equatable {
     var fontFamily: String? = nil
     /// A text layer drawn as a sticky note (Canvas/StickyNote.swift); nil for plain text.
     var note: NoteStyle? = nil
+    /// A text layer drawn as a shape (Canvas/Shapes.swift); its text keeps `note`'s style.
+    var shape: ShapeStyle? = nil
     /// An image's corner radii, clockwise from the top left; nil: as in Settings.
     var corners: [Double]? = nil
     /// Whether an image has a shadow; nil: as in Settings.
@@ -81,7 +83,13 @@ struct CanvasItem: Codable, Equatable {
     var selectable: Bool { !isLocked && !isHidden }
 
     var isText: Bool { kind == "text" }
-    var isNote: Bool { isText && note != nil }
+    /// A sticky note.
+    var isNote: Bool { isText && note != nil && shape == nil }
+    var isShape: Bool { isText && shape != nil }
+    /// A line or an arrow: a shape without text.
+    var isLine: Bool { isShape && shape!.isLine }
+    /// Text that wraps inside a box of its own size (a note or a shape), rather than plain text.
+    var isBox: Bool { isText && (note != nil || shape != nil) }
     var degrees: Double { rotation ?? 0 }
 
     /// An image's corner radii, given the one in Settings.

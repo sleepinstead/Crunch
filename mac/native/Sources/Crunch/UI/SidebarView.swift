@@ -7,6 +7,7 @@ import SwiftUI
 func layerName(_ it: CanvasItem) -> String {
     if let n = it.name, !n.isEmpty { return n }
     if it.isNote, it.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false { return "Sticky note" }
+    if let s = it.shape, it.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false { return s.kind.name }
     if it.isText { return String((it.text?.isEmpty == false ? it.text! : "Text").components(separatedBy: "\n")[0].prefix(48)) }
     if let s = it.sourceUrl, s.hasPrefix("http"), let host = URL(string: s)?.host { return host.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression) }
     return "Image"
@@ -384,7 +385,7 @@ private struct LayerThumb: View {
             switch row.kind {
             case .group: Icon("Frame", size: 13).foregroundStyle(t.text2)
             case .item(let it, _):
-                if let n = it.note { Color.hex(n.hex).overlay(Icon("StickyNote", size: 13).foregroundStyle(Color.black.opacity(0.65))) } else if it.isText { Icon("Type", size: 13).foregroundStyle(t.text2) } else {
+                if let s = it.shape { ShapeGlyph(style: s, line: 1.2).padding(3) } else if let n = it.note { Color.hex(n.hex).overlay(Icon("StickyNote", size: 13).foregroundStyle(Color.black.opacity(0.65))) } else if it.isText { Icon("Type", size: 13).foregroundStyle(t.text2) } else {
                     Icon("Image", size: 13).foregroundStyle(t.text2)
                     if let image { Image(decorative: image, scale: 2).resizable().scaledToFill() }
                 }
@@ -461,7 +462,8 @@ struct DesignTab: View {
                 }
                 if !images.isEmpty { corners(images) }
             }
-            if allText {
+            // Lines have no text.
+            if allText && !texts.allSatisfy(\.isLine) {
                 section {
                     let families = texts.map { $0.fontFamily ?? "" }
                     grid2 {
@@ -479,7 +481,8 @@ struct DesignTab: View {
                         model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["fontFamily": f as Any? ?? NSNull()]) })])
                     }
                     FillRow(id: "text-color", color: same(colors).flatMap { $0.isEmpty ? nil : $0 }, mixed: Set(colors).count > 1,
-                            autoColor: model.canvasTone.dark && !texts.allSatisfy(\.isNote) ? "#EDEDEC" : "#191919", host: host,
+                            autoColor: texts.allSatisfy({ $0.shape?.fill.map(Colors.isDark) == true }) ? "#FFFFFF"
+                                : model.canvasTone.dark && !texts.allSatisfy({ $0.isNote || $0.shape?.fill != nil }) ? "#EDEDEC" : "#191919", host: host,
                             onCommit: { c in model.cmd("patch", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["color": c as Any? ?? NSNull()]) })]) },
                             onPreview: { c in
                                 model.cmd("preview", ["patches": Dictionary(uniqueKeysWithValues: ids.map { ($0, ["color": c]) })])
@@ -574,7 +577,7 @@ struct DesignTab: View {
             var c = it
             c.x = b.minX + (it.x - b.minX) * k; c.y = b.minY + (it.y - b.minY) * k
             c.w = it.w * k; c.h = it.h * k
-            if it.isText && !it.isNote { c.fontSize = (it.fontSize ?? 24) * k }
+            if it.isText && !it.isBox { c.fontSize = (it.fontSize ?? 24) * k }
             return c
         }
     }
@@ -582,7 +585,10 @@ struct DesignTab: View {
         { it in
             var c = it
             // A note's sides are its own.
-            if it.isNote { c.w = max(NoteStyle.minSide, w ?? it.w); c.h = max(NoteStyle.minSide, h ?? it.h); return c }
+            if it.isBox {
+                let least = it.isShape ? ShapeStyle.minSide : NoteStyle.minSide
+                c.w = max(least, w ?? it.w); c.h = max(least, h ?? it.h); return c
+            }
             let nw = w ?? (h! * it.w / it.h), nh = h ?? (w! * it.h / it.w)
             c.w = max(1, nw); c.h = max(1, nh)
             if it.isText { c.fontSize = (it.fontSize ?? 24) * (nw / it.w) }

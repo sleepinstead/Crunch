@@ -47,10 +47,26 @@ enum NoteText {
         return CTFontCreateCopyWithAttributes(f, size, &slant, nil)
     }
 
-    static func color(_ it: CanvasItem) -> CGColor { Colors.cg(it.color ?? "#191919") }
+    /// A shape's text is white on a dark fill (or, with no fill, on a dark canvas), unless it has a
+    /// colour of its own.
+    static func color(_ it: CanvasItem, dark: Bool = false) -> CGColor {
+        if let c = it.color { return Colors.cg(c) }
+        if let s = it.shape {
+            if let f = s.fill { return Colors.cg(Colors.isDark(f) ? "#FFFFFF" : "#191919") }
+            return Colors.cg(dark ? "#EDEDEC" : "#191919")
+        }
+        return Colors.cg("#191919")
+    }
 
-    static func attributes(_ it: CanvasItem, size: Double) -> [NSAttributedString.Key: Any] {
-        var a: [NSAttributedString.Key: Any] = [.font: font(it, size: size), .kern: -0.01 * size, .foregroundColor: color(it)]
+    /// Where the text goes in the box (item coordinates, y down): inside a note's margin, or the part
+    /// of a shape's outline text fits in.
+    static func area(_ it: CanvasItem) -> CGRect {
+        if let s = it.shape { return s.kind.textArea(CGSize(width: it.w, height: it.h), stroke: s.width) }
+        return CGRect(x: inset, y: inset, width: max(1, it.w - inset * 2), height: max(1, it.h - inset * 2))
+    }
+
+    static func attributes(_ it: CanvasItem, size: Double, dark: Bool = false) -> [NSAttributedString.Key: Any] {
+        var a: [NSAttributedString.Key: Any] = [.font: font(it, size: size), .kern: -0.01 * size, .foregroundColor: color(it, dark: dark)]
         if it.note?.underline == true { a[.underlineStyle] = NSUnderlineStyle.single.rawValue }
         return a
     }
@@ -74,11 +90,12 @@ enum NoteText {
 
     /// The text at its own size, or the largest smaller one whose lines fit the note without
     /// breaking a word.
-    static func fit(_ it: CanvasItem, text: String) -> Fitted {
-        let w = max(1, it.w - inset * 2), h = max(1, it.h - inset * 2)
+    static func fit(_ it: CanvasItem, text: String, dark: Bool = false) -> Fitted {
+        let box = area(it)
+        let w = max(1, box.width), h = max(1, box.height)
         let words = text.components(separatedBy: .whitespacesAndNewlines).filter { !$0.isEmpty }
         func fits(_ size: Double) -> Fitted? {
-            let a = attributes(it, size: size)
+            let a = attributes(it, size: size, dark: dark)
             for word in words where Double(word.utf16.count) * size > w {
                 let l = CTLineCreateWithAttributedString(NSAttributedString(string: word, attributes: a))
                 if CTLineGetTypographicBounds(l, nil, nil, nil) > w { return nil }
@@ -94,16 +111,17 @@ enum NoteText {
             let mid = (lo + hi) / 2
             if let f = fits(mid) { best = f; lo = mid } else { hi = mid }
         }
-        return best ?? Fitted(size: lo, lines: wrap(text, width: w, attributes(it, size: lo)))
+        return best ?? Fitted(size: lo, lines: wrap(text, width: w, attributes(it, size: lo, dark: dark)))
     }
 
     /// Where the text starts, from the note's top.
     static func top(_ it: CanvasItem, height: Double) -> Double {
-        let room = it.h - inset * 2 - height
+        let box = area(it)
+        let room = box.height - height
         switch it.note?.valign {
-        case "top": return inset
-        case "bottom": return inset + max(0, room)
-        default: return inset + max(0, room / 2)
+        case "top": return box.minY
+        case "bottom": return box.minY + max(0, room)
+        default: return box.minY + max(0, room / 2)
         }
     }
 
@@ -204,23 +222,24 @@ final class NoteItemLayer: ItemLayer {
     }
 
     /// The note's text from its top left corner, y down.
-    static func draw(_ item: CanvasItem, in ctx: CGContext) {
+    static func draw(_ item: CanvasItem, in ctx: CGContext, dark: Bool = false) {
         guard let text = item.text, !text.isEmpty else { return }
-        let f = NoteText.fit(item, text: text)
+        let f = NoteText.fit(item, text: text, dark: dark)
         let font = NoteText.font(item, size: f.size)
         let lineHeight = f.size * 1.25
         let ascent = CTFontGetAscent(font), descent = CTFontGetDescent(font)
         let halfLeading = (lineHeight - (ascent + descent)) / 2
-        let top = NoteText.top(item, height: f.height), room = item.w - NoteText.inset * 2
+        let box = NoteText.area(item)
+        let top = NoteText.top(item, height: f.height), room = box.width
         ctx.saveGState()
         ctx.textMatrix = CGAffineTransform(scaleX: 1, y: -1)
         for (i, line) in f.lines.enumerated() {
             let width = CTLineGetTypographicBounds(line, nil, nil, nil) - CTLineGetTrailingWhitespaceWidth(line)
             let x: Double
             switch item.note?.align {
-            case "left": x = NoteText.inset
-            case "right": x = NoteText.inset + room - width
-            default: x = NoteText.inset + (room - width) / 2
+            case "left": x = box.minX
+            case "right": x = box.minX + room - width
+            default: x = box.minX + (room - width) / 2
             }
             ctx.textPosition = CGPoint(x: x, y: top + Double(i) * lineHeight + halfLeading + ascent)
             CTLineDraw(line, ctx)
@@ -272,14 +291,28 @@ extension CanvasView {
     /// size or list. One undo step; a note being edited stays so.
     func styleNotes(_ f: [String: Any]) {
         guard let store else { return }
-        let typing = editor.flatMap { e in store.items[e.itemId]?.isNote == true ? (e.itemId, e.selectedRange()) : nil }
+        let typing = editor.flatMap { e in store.items[e.itemId]?.isBox == true ? (e.itemId, e.selectedRange()) : nil }
         if editor != nil { finishEdit() }
-        let ids = store.selection.filter { store.items[$0]?.isNote == true && store.items[$0]?.isLocked == false }
+        let ids = store.selection.filter { store.items[$0]?.isBox == true && store.items[$0]?.isLocked == false }
         if let c = f["color"] as? String { NoteStyle.next = c }
+        if let c = f["fill"] as? String { ShapeStyle.nextFill = c }
+        if let c = f["stroke"] as? String { ShapeStyle.nextStroke = c }
         store.patch(Array(ids)) { old in
             var it = old
-            if let c = f["color"] as? String { it.note?.color = c }
-            if let a = f["align"] as? String { it.note?.align = a }
+            if it.isNote, let c = f["color"] as? String { it.note?.color = c }
+            if var s = it.shape {
+                // A shape's fill (null: none), outline colour and width.
+                if !s.isLine, f.keys.contains("fill") { s.fill = f["fill"] as? String }
+                if let c = f["stroke"] as? String {
+                    s.stroke = c
+                    if s.width == 0 { s.width = 3 }
+                }
+                if let w = f["width"] as? Double { s.width = s.isLine ? max(0.5, w) : max(0, w) }
+                it.shape = s
+                // A shape's text keeps the style the bar shows (left, top…) in `note`.
+                if it.note == nil { it.note = NoteStyle() }
+            }
+            if let a = f["align"] as? String, it.note != nil { it.note?.align = a }
             if let a = f["valign"] as? String { it.note?.valign = a }
             if let b = f["italic"] as? Bool { it.note?.italic = b }
             if let b = f["underline"] as? Bool { it.note?.underline = b }

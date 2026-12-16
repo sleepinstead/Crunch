@@ -1,7 +1,7 @@
 import SwiftUI
 
-// The bar over selected sticky notes, as in Freeform: a colour dot and "Aa". Each opens a panel:
-// the seven colours, or the text's style.
+// The bar over selected sticky notes and shapes, as in Freeform. Notes: a colour dot and "Aa".
+// Shapes: fill, outline and "Aa" (lines: outline only). Each opens a panel.
 
 extension AppModel {
     /// Where the bar goes: the selected notes on screen, or nil when it isn't shown.
@@ -9,7 +9,7 @@ extension AppModel {
         var next: CGRect?
         if let store = canvas.store, !interacting, !store.selection.isEmpty {
             let sel = store.selection.compactMap { store.items[$0] }
-            if sel.allSatisfy({ $0.isNote && $0.selectable }), let b = Geo.boundsOf(sel) {
+            if sel.allSatisfy({ $0.isBox && $0.selectable }), let b = Geo.boundsOf(sel) {
                 let v = canvas.view
                 next = CGRect(x: b.minX * v.zoom + v.x, y: b.minY * v.zoom + v.y, width: b.width * v.zoom, height: b.height * v.zoom)
             }
@@ -25,7 +25,12 @@ struct NoteBar: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
 
-    private var notes: [CanvasItem] { model.selectedItems.filter(\.isNote) }
+    /// The selected notes and shapes (the bar shows only when that's all that is selected).
+    private var notes: [CanvasItem] { model.selectedItems.filter(\.isBox) }
+    private var allNotes: Bool { !notes.isEmpty && notes.allSatisfy(\.isNote) }
+    private var allShapes: Bool { !notes.isEmpty && notes.allSatisfy(\.isShape) }
+    private var allLines: Bool { !notes.isEmpty && notes.allSatisfy(\.isLine) }
+    private var anyLine: Bool { notes.contains(where: \.isLine) }
     private func same<T: Equatable>(_ f: (CanvasItem) -> T) -> T? {
         notes.first.flatMap { a in notes.allSatisfy { f($0) == f(a) } ? f(a) : nil }
     }
@@ -41,21 +46,42 @@ struct NoteBar: View {
             if below { panel }
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel("Sticky note")
+        .accessibilityLabel(allShapes ? "Shape" : allNotes ? "Sticky note" : "Notes and shapes")
     }
 
     private var bar: some View {
         HStack(spacing: 2) {
-            Button { open("color") } label: {
-                dot(same { $0.note?.color ?? "yellow" }).frame(width: Metric.icon, height: Metric.icon)
+            if allNotes {
+                Button { open("color") } label: {
+                    dot(same { $0.note?.color ?? "yellow" }).frame(width: Metric.icon, height: Metric.icon)
+                }
+                .buttonStyle(ChipStyle(on: model.noteMenu == "color"))
+                .accessibilityLabel("Note color")
             }
-            .buttonStyle(ChipStyle(on: model.noteMenu == "color"))
-            .accessibilityLabel("Note color")
-            Button { open("text") } label: {
-                Text("Aa").font(.jakarta(TypeSize.emphasis, 600)).frame(width: Metric.icon, height: Metric.icon)
+            if allShapes {
+                if !anyLine {
+                    Button { open("fill") } label: {
+                        hexDot(fills.count == 1 ? fills.first! : "mixed").frame(width: Metric.icon, height: Metric.icon)
+                    }
+                    .buttonStyle(ChipStyle(on: model.noteMenu == "fill"))
+                    .accessibilityLabel("Fill")
+                }
+                Button { open("outline") } label: {
+                    OutlineMark(color: same { $0.shape?.stroke ?? "#191919" }.map { Color.hex($0) } ?? t.text,
+                                width: same { $0.shape?.width ?? 0 } ?? 1.5, line: allLines)
+                        .frame(width: Metric.icon, height: Metric.icon)
+                }
+                .buttonStyle(ChipStyle(on: model.noteMenu == "outline"))
+                .accessibilityLabel(allLines ? "Line" : "Outline")
             }
-            .buttonStyle(ChipStyle(on: model.noteMenu == "text"))
-            .accessibilityLabel("Text style")
+            if !allLines {
+                if allShapes { line }
+                Button { open("text") } label: {
+                    Text("Aa").font(.jakarta(TypeSize.emphasis, 600)).frame(width: Metric.icon, height: Metric.icon)
+                }
+                .buttonStyle(ChipStyle(on: model.noteMenu == "text"))
+                .accessibilityLabel("Text style")
+            }
         }
         .modifier(Card(t: t, padding: 4))
     }
@@ -63,7 +89,12 @@ struct NoteBar: View {
     @ViewBuilder private var panel: some View {
         if let m = model.noteMenu {
             Group {
-                if m == "color" { colors } else { text }
+                switch m {
+                case "color": colors
+                case "fill": fillPanel
+                case "outline": outlinePanel
+                default: text
+                }
             }
             .modifier(Card(t: t, padding: 6))
             .transition(.opacity.combined(with: .scale(scale: 0.95, anchor: below ? .top : .bottom)))
@@ -76,6 +107,67 @@ struct NoteBar: View {
                   ?? AnyShapeStyle(AngularGradient(colors: (NoteStyle.colors + [NoteStyle.colors[0]]).map { .hex($0.hex) }, center: .center)))
             .overlay(Circle().strokeBorder(Color.black.opacity(0.14), lineWidth: 1))
             .frame(width: size, height: size)
+    }
+
+    /// A shape's fill: a colour, none (a ring), or several.
+    private func hexDot(_ hex: String?, size: CGFloat = 18) -> some View {
+        ZStack {
+            if hex == "mixed" {
+                Circle().fill(AngularGradient(colors: (ShapeStyle.fills + [ShapeStyle.fills[0]]).map { .hex($0.hex) }, center: .center))
+            } else if let hex {
+                Circle().fill(Color.hex(hex))
+            } else {
+                // No fill: a ring with a slash.
+                Circle().fill(t.surface)
+                Path { p in p.move(to: CGPoint(x: size * 0.2, y: size * 0.8)); p.addLine(to: CGPoint(x: size * 0.8, y: size * 0.2)) }
+                    .stroke(Color.hex("#E5484D"), lineWidth: 1.5)
+            }
+        }
+        .overlay(Circle().strokeBorder(Color(white: 0.5, opacity: 0.4), lineWidth: 1))
+        .frame(width: size, height: size)
+    }
+
+    /// The selected shapes' fills, as each is (nil: none).
+    private var fills: Set<String?> { Set(notes.compactMap(\.shape).map { $0.fill?.uppercased() }) }
+
+    private var fillPanel: some View {
+        let now = fills.count == 1 ? fills.first! : "mixed"
+        return VStack(alignment: .leading, spacing: 2) {
+            ForEach(0..<2, id: \.self) { row in
+                HStack(spacing: 2) {
+                    ForEach(ShapeStyle.fills[(row * 6)..<(row * 6 + 6)], id: \.hex) { c in
+                        NoteSwatch(name: c.name, on: now == c.hex, action: { set(["fill": c.hex]) }) { hexDot(c.hex, size: 20) }
+                    }
+                    if row == 1 {
+                        NoteSwatch(name: "No fill", on: now == nil, action: { set(["fill": NSNull()]) }) { hexDot(nil, size: 20) }
+                    }
+                }
+            }
+        }
+        .fixedSize()
+    }
+
+    private var outlinePanel: some View {
+        let width = same { $0.shape?.width ?? 0 }
+        let stroke = same { $0.shape?.stroke.uppercased() ?? "" }
+        let showsStroke = anyLine || notes.contains { ($0.shape?.width ?? 0) > 0 }
+        return VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 2) {
+                ForEach(ShapeStyle.widths.filter { !anyLine || $0.value > 0 }, id: \.value) { w in
+                    Button { set(["width": w.value]) } label: {
+                        Text(w.name).font(.jakarta(TypeSize.caption, 600)).padding(.horizontal, 10).frame(height: Metric.icon)
+                    }
+                    .buttonStyle(ChipStyle(on: width == w.value))
+                    .accessibilityAddTraits(width == w.value ? .isSelected : [])
+                }
+            }
+            HStack(spacing: 2) {
+                ForEach(ShapeStyle.strokes, id: \.hex) { c in
+                    NoteSwatch(name: c.name, on: showsStroke && stroke == c.hex, action: { set(["stroke": c.hex]) }) { hexDot(c.hex, size: 20) }
+                }
+            }
+        }
+        .fixedSize()
     }
 
     private var colors: some View {
@@ -161,6 +253,25 @@ private struct NoteSwatch<Dot: View>: View {
         .onHover { hover = $0 }
         .accessibilityLabel(name)
         .accessibilityAddTraits(on ? .isSelected : [])
+    }
+}
+
+/// The outline button's mark: a rounded square (a line, for lines) drawn in the outline's colour and width.
+private struct OutlineMark: View {
+    let color: Color, width: Double, line: Bool
+    var body: some View {
+        Canvas { ctx, size in
+            let w = CGFloat(min(3, max(1.2, width == 0 ? 1.2 : width / 1.6)))
+            if line {
+                var p = Path(); p.move(to: CGPoint(x: 3, y: size.height - 3)); p.addLine(to: CGPoint(x: size.width - 3, y: 3))
+                ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: w, lineCap: .round))
+            } else {
+                let r = CGRect(x: 2.5, y: 2.5, width: size.width - 5, height: size.height - 5)
+                ctx.stroke(Path(roundedRect: r, cornerRadius: 3.5), with: .color(width == 0 ? color.opacity(0.35) : color),
+                           style: StrokeStyle(lineWidth: w, dash: width == 0 ? [2, 2] : []))
+            }
+        }
+        .frame(width: 16, height: 16)
     }
 }
 

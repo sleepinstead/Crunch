@@ -40,6 +40,7 @@ struct TrashItem: Decodable, Identifiable, Equatable {
     let kind: String
     let text: String?
     let note: NoteStyle?
+    let shape: ShapeStyle?
     let name: String?
     let projectId: String
     let projectName: String

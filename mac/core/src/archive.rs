@@ -366,9 +366,9 @@ pub fn import_manifest(
                 continue;
             }
             conn.execute(
-                "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow, group_id, name,
+                "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, shape, corners, shadow, group_id, name,
                    locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     uuid(),
                     project_id,
@@ -380,6 +380,7 @@ pub fn import_manifest(
                     if is_text { weight(&i["font_weight"]) } else { None },
                     if is_text { crate::server::font_family(i.get("font_family")) } else { None },
                     if is_text { crate::server::note(i.get("note")) } else { None },
+                    if is_text { crate::server::shape(i.get("shape")) } else { None },
                     if is_text { None } else { crate::server::corners(i.get("corners")) },
                     if is_text { None } else { crate::server::shadow(i.get("shadow")) },
                     group_map.get(&s(&i["group_id"], 64, "")),
@@ -408,9 +409,9 @@ pub fn import_manifest(
             }
             let old_project = s(&t["project_id"], 64, "");
             conn.execute(
-                "INSERT INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow,
+                "INSERT INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note, shape, corners, shadow,
                    group_id, group_name, name, locked, hidden, opacity, x, y, w, h, z, rotation, deleted_at)
-                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                 params![
                     uuid(),
                     project_map.get(&old_project).cloned().unwrap_or(old_project),
@@ -423,6 +424,7 @@ pub fn import_manifest(
                     if is_text { weight(&t["font_weight"]) } else { None },
                     if is_text { crate::server::font_family(t.get("font_family")) } else { None },
                     if is_text { crate::server::note(t.get("note")) } else { None },
+                    if is_text { crate::server::shape(t.get("shape")) } else { None },
                     if is_text { None } else { crate::server::corners(t.get("corners")) },
                     if is_text { None } else { crate::server::shadow(t.get("shadow")) },
                     Option::<String>::None,

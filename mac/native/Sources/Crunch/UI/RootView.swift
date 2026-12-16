@@ -143,11 +143,13 @@ struct RootView: View {
 
     private func popovers(in size: CGSize) -> some View {
         ZStack(alignment: .topLeading) {
-            if let which = model.popover, let a = anchors[which] {
+            // The shapes picker opens from + (the menu bar and S too).
+            if let which = model.popover, let a = anchors[which == "shapes" ? "add" : which] {
                 dismissLayer { model.popover = nil; FillCenter.shared.close() }
                 Group {
                     switch which {
                     case "add": AddMenu()
+                    case "shapes": ShapePicker()
                     case "background": BackgroundPopover()
                     default: ZoomMenu()
                     }
@@ -414,7 +416,7 @@ struct ShortcutsDialog: View {
         ("⌘ V", "Paste image or link"), ("Drop", "Add files or web images"), ("Drag empty canvas", "Select area"),
         ("Space + drag", "Pan"), ("Scroll", "Pan"), ("Pinch / ⌘ scroll", "Zoom"), (spaced("zoomToFit"), "Zoom to fit"), (spaced("actualSize"), "Zoom to 100%"),
         ("Double-click", "Focus an image"), ("⌥ drag", "Duplicate while moving"), ("Drag outside a corner", "Rotate (⇧ snaps 15°)"),
-        (spaced("rotate90"), "Rotate 90°"), ("Tab", "Next layer (⇧ previous)"), (spaced("addText").map { "\($0), then click" }, "Add text"), (spaced("addNote"), "Add sticky note"), ("Double-click / ↵", "Edit text"), (spaced("duplicate"), "Duplicate"),
+        (spaced("rotate90"), "Rotate 90°"), ("Tab", "Next layer (⇧ previous)"), (spaced("addText").map { "\($0), then click" }, "Add text"), (spaced("addNote"), "Add sticky note"), (spaced("addShape"), "Add shape"), ("Double-click / ↵", "Edit text"), (spaced("duplicate"), "Duplicate"),
         (stack.count == 2 ? stack.joined(separator: "  ") : nil, "Send back / bring front"), ("⌘ Z", "Undo"), (spaced("settings"), "Settings"), (spaced("toggleSidebar"), "Show or hide sidebar"), ("⌫", "Delete"), (board, "Open a canvas"), (spaced("home"), "Home"),
         ]
         return list.compactMap { k, v in k.map { ($0, v) } }

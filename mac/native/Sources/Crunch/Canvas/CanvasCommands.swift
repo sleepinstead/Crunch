@@ -45,7 +45,7 @@ extension CanvasView {
             // A text layer whose font changes takes the size its text now needs.
             let fn: (CanvasItem) -> CanvasItem = { old in
                 var it = Self.merge(old, patches[old.id] ?? [:])
-                if it.isText, !it.isNote, it.fontFamily != old.fontFamily || it.fontWeight != old.fontWeight || it.fontSize != old.fontSize {
+                if it.isText, !it.isBox, it.fontFamily != old.fontFamily || it.fontWeight != old.fontWeight || it.fontSize != old.fontSize {
                     let s = Fonts.measure(it.text ?? "", size: it.fontSize ?? 24, weight: it.fontWeight ?? 500, family: it.fontFamily)
                     it.w = s.width; it.h = s.height
                 }
@@ -56,10 +56,12 @@ extension CanvasView {
         case "renameGroup": if let id = args["id"] as? String { store?.saveGroup(id, args["name"] as? String ?? "") }
         case "textTool": setTextTool(args["on"] as? Bool ?? !textTool)
         case "editText":
-            if let store, store.selection.count == 1, let id = store.selection.first, store.items[id]?.isText == true { startEdit(id) }
+            if let store, store.selection.count == 1, let id = store.selection.first, store.items[id]?.isText == true, store.items[id]?.isLine == false { startEdit(id) }
         case "addNote":
             createNote(at: (args["wx"] as? Double).flatMap { x in (args["wy"] as? Double).map { CGPoint(x: x, y: $0) } })
         case "noteStyle": styleNotes(args)
+        case "addShape":
+            createShape(args["type"] as? String ?? "square", at: (args["wx"] as? Double).flatMap { x in (args["wy"] as? Double).map { CGPoint(x: x, y: $0) } })
         case "createText":
             if let wx = args["wx"] as? Double, let wy = args["wy"] as? Double { createText(at: CGPoint(x: wx, y: wy)) }
         default: break

@@ -107,7 +107,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
         if item.action == #selector(toggleSidebar(_:)) { item.title = model.sidebarOpen ? "Hide Sidebar" : "Show Sidebar" }
         // Board commands wait while a field is being edited (⌘D or ⌘G in a rename field).
         let boardOnly: [Selector] = [#selector(groupLayers(_:)), #selector(ungroupLayers(_:)), #selector(toggleLock(_:)), #selector(toggleHide(_:)),
-                                     #selector(bringToFront(_:)), #selector(sendToBack(_:)), #selector(rotate90(_:)), #selector(duplicateLayers(_:)), #selector(addText(_:)), #selector(addNote(_:)), #selector(goHome(_:))]
+                                     #selector(bringToFront(_:)), #selector(sendToBack(_:)), #selector(rotate90(_:)), #selector(duplicateLayers(_:)), #selector(addText(_:)), #selector(addNote(_:)), #selector(addShape(_:)), #selector(goHome(_:))]
         if boardOnly.contains(action) && model.editingText { return false }
         return model.canRun(action)
     }
@@ -197,6 +197,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func duplicateLayers(_ sender: Any?) { model?.cmd("duplicate") }
     @objc func addNote(_ sender: Any?) { model?.cmd("addNote") }
+    @objc func addShape(_ sender: Any?) { model?.openShapes() }
     @objc func addText(_ sender: Any?) { model?.cmd("textTool", ["on": true]) }
     @objc func groupLayers(_ sender: Any?) { model?.cmd("group") }
     @objc func ungroupLayers(_ sender: Any?) { model?.cmd("ungroup") }

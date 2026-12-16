@@ -228,9 +228,10 @@ fn ensure_optional_columns(db: &Connection) -> rusqlite::Result<()> {
     // shadow: whether an image has a shadow (null: the app's setting).
     // look: a canvas's own pattern strength as JSON (null: the usual).
     // used_at: when a canvas was last open (null: use updated_at).
+    // shape: a text layer drawn as a shape (its outline, fill and stroke as JSON; null: not a shape).
     for (t, columns) in [
-        ("items", &["font_family TEXT", "note TEXT", "corners TEXT", "shadow INTEGER"][..]),
-        ("trash", &["font_family TEXT", "note TEXT", "corners TEXT", "shadow INTEGER"]),
+        ("items", &["font_family TEXT", "note TEXT", "corners TEXT", "shadow INTEGER", "shape TEXT"][..]),
+        ("trash", &["font_family TEXT", "note TEXT", "corners TEXT", "shadow INTEGER", "shape TEXT"]),
         ("projects", &["look TEXT", "used_at INTEGER"]),
     ] {
         let have = cols(db, t)?;
@@ -461,12 +462,12 @@ pub mod tests {
         assert_eq!(version(&s), SCHEMA_VERSION);
         let c = s.conn();
         let items = cols(&c, "items").unwrap();
-        for col in ["kind", "text", "font_size", "color", "rotation", "group_id", "name", "locked", "hidden", "opacity", "font_weight", "font_family", "note"] {
+        for col in ["kind", "text", "font_size", "color", "rotation", "group_id", "name", "locked", "hidden", "opacity", "font_weight", "font_family", "note", "shape"] {
             assert!(items.iter().any(|x| x == col), "items.{col}");
         }
         assert!(!items.iter().any(|x| x == "free_ratio"));
         let trash = cols(&c, "trash").unwrap();
-        for col in ["kind", "text", "group_name", "opacity", "font_family", "note"] {
+        for col in ["kind", "text", "group_name", "opacity", "font_family", "note", "shape"] {
             assert!(trash.iter().any(|x| x == col), "trash.{col}");
         }
         assert!(cols(&c, "projects").unwrap().iter().any(|x| x == "density"));

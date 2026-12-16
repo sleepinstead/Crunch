@@ -190,6 +190,7 @@ fn item_json(i: &Map<String, Value>, paths: &Paths) -> Value {
         "fontWeight": i["font_weight"],
         "fontFamily": i["font_family"],
         "note": note_json(i.get("note")),
+        "shape": shape_json(i.get("shape")),
         "corners": corners(i.get("corners")).and_then(|s| serde_json::from_str::<Value>(&s).ok()),
         "shadow": shadow(i.get("shadow")).map(|b| b != 0),
         "x": i["x"],
@@ -562,9 +563,9 @@ async fn duplicate_project(State(st): State<AppState>, UrlPath(pid): UrlPath<Str
                 for i in ids("SELECT id FROM items WHERE project_id = ?")? {
                     let group: Option<String> = c.query_row("SELECT group_id FROM items WHERE id = ?", [&i], |r| r.get(0))?;
                     c.execute(
-                        "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow, group_id, name,
+                        "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, shape, corners, shadow, group_id, name,
                            locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
-                         SELECT ?, ?, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow, ?, name,
+                         SELECT ?, ?, kind, asset_id, text, font_size, color, font_weight, font_family, note, shape, corners, shadow, ?, name,
                            locked, hidden, opacity, x, y, w, h, z, rotation, ?, ? FROM items WHERE id = ?",
                         params![uuid(), new, group.and_then(|g| groups.get(&g).cloned()), now, now, i],
                     )?;
@@ -650,14 +651,45 @@ pub fn shadow(v: Option<&Value>) -> Option<i64> {
     }
 }
 
+/// The outlines a shape can have.
+pub const SHAPES: [&str; 15] = [
+    "square", "rounded", "circle", "triangle", "right-triangle", "diamond", "pentagon", "hexagon", "star", "heart", "bubble",
+    "arrow-shape", "double-arrow", "line", "arrow",
+];
+
+/// A shape's outline, fill and stroke, cleaned and as the JSON the library stores; None when the
+/// layer isn't a shape. Takes the object the app sends or the stored JSON.
+pub fn shape(v: Option<&Value>) -> Option<String> {
+    let parsed;
+    let o = match v? {
+        Value::Object(o) => o,
+        Value::String(s) if s.len() <= 500 => {
+            parsed = serde_json::from_str::<Value>(s).ok()?;
+            parsed.as_object()?
+        }
+        _ => return None,
+    };
+    let kind = SHAPES.iter().find(|k| o.get("type").and_then(Value::as_str) == Some(**k))?;
+    let line = *kind == "line" || *kind == "arrow";
+    // Lines have no fill; anything else may have none (null).
+    let fill = if line { None } else { hex_color(o.get("fill")) };
+    let stroke = hex_color(o.get("stroke")).unwrap_or_else(|| "#191919".into());
+    let width = finite(o.get("width")).map(|w| w.clamp(0.0, 40.0)).unwrap_or(if line { 3.0 } else { 0.0 });
+    Some(json!({ "type": kind, "fill": fill, "stroke": stroke, "width": if line { width.max(0.5) } else { width } }).to_string())
+}
+
+fn shape_json(v: Option<&Value>) -> Value {
+    shape(v).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
+}
+
 /// The stored note as the app reads it: an object, or null.
 fn note_json(v: Option<&Value>) -> Value {
     note(v).and_then(|s| serde_json::from_str(&s).ok()).unwrap_or(Value::Null)
 }
 
-const TRASH_ITEM: &str = "INSERT OR REPLACE INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow,
+const TRASH_ITEM: &str = "INSERT OR REPLACE INTO trash (id, project_id, project_name, kind, asset_id, text, font_size, color, font_weight, font_family, note, shape, corners, shadow,
      group_id, group_name, name, locked, hidden, opacity, x, y, w, h, z, rotation, deleted_at)
-   SELECT i.id, i.project_id, p.name, i.kind, i.asset_id, i.text, i.font_size, i.color, i.font_weight, i.font_family, i.note, i.corners, i.shadow,
+   SELECT i.id, i.project_id, p.name, i.kind, i.asset_id, i.text, i.font_size, i.color, i.font_weight, i.font_family, i.note, i.shape, i.corners, i.shadow,
      i.group_id, g.name, i.name, i.locked, i.hidden, i.opacity, i.x, i.y, i.w, i.h, i.z, i.rotation, ?
    FROM items i JOIN projects p ON p.id = i.project_id LEFT JOIN groups g ON g.id = i.group_id
    WHERE i.id = ?";
@@ -704,6 +736,7 @@ async fn list_trash(State(st): State<AppState>) -> Result<Json<Value>> {
                     "kind": if as_str(r.get("kind")) == Some("text") { "text" } else { "image" },
                     "text": r["text"],
                     "note": note_json(r.get("note")),
+                    "shape": shape_json(r.get("shape")),
                     "name": r["name"],
                     "projectId": r["project_id"],
                     "projectName": r["project_name"],
@@ -760,9 +793,9 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                 let f = |k: &str, d: f64| t.get(k).and_then(Value::as_f64).unwrap_or(d);
                 let sv = |k: &str| as_str(t.get(k)).map(String::from);
                 c.execute(
-                    "INSERT OR REPLACE INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, corners, shadow, group_id, name,
+                    "INSERT OR REPLACE INTO items (id, project_id, kind, asset_id, text, font_size, color, font_weight, font_family, note, shape, corners, shadow, group_id, name,
                        locked, hidden, opacity, x, y, w, h, z, rotation, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
                     params![
                         tid,
                         project_id,
@@ -774,6 +807,7 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                         t.get("font_weight").and_then(Value::as_i64),
                         font_family(t.get("font_family")),
                         note(t.get("note")),
+                        shape(t.get("shape")),
                         corners(t.get("corners")),
                         shadow(t.get("shadow")),
                         group_id,
@@ -895,6 +929,7 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                 let opacity = finite(it.get("opacity")).map(|o| o.clamp(0.0, 1.0)).unwrap_or(1.0);
                 let family = if is_text { font_family(it.get("fontFamily")) } else { None };
                 let sticky = if is_text { note(it.get("note")) } else { None };
+                let outline = if is_text { shape(it.get("shape")) } else { None };
                 let weight = if is_text {
                     finite(it.get("fontWeight")).filter(|w| [300.0, 400.0, 500.0, 600.0, 700.0].contains(w)).map(|w| w as i64)
                 } else {
@@ -902,13 +937,13 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                 };
                 c.prepare_cached(
                     "INSERT INTO items (id, project_id, kind, asset_id, text, font_size, color, x, y, w, h, z, rotation,
-                       group_id, name, locked, hidden, opacity, font_weight, font_family, note, corners, shadow, created_at, updated_at)
-                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                       group_id, name, locked, hidden, opacity, font_weight, font_family, note, shape, corners, shadow, created_at, updated_at)
+                     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                      ON CONFLICT(id) DO UPDATE SET x = excluded.x, y = excluded.y, w = excluded.w, h = excluded.h,
                        z = excluded.z, rotation = excluded.rotation, text = excluded.text, font_size = excluded.font_size,
                        color = excluded.color, group_id = excluded.group_id, name = excluded.name, locked = excluded.locked,
                        hidden = excluded.hidden, opacity = excluded.opacity, font_weight = excluded.font_weight, font_family = excluded.font_family,
-                       note = excluded.note, corners = excluded.corners, shadow = excluded.shadow,
+                       note = excluded.note, shape = excluded.shape, corners = excluded.corners, shadow = excluded.shadow,
                        updated_at = excluded.updated_at",
                 )?
                 .execute(params![
@@ -933,6 +968,7 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                     weight,
                     family,
                     sticky,
+                    outline,
                     if is_text { None } else { corners(it.get("corners")) },
                     if is_text { None } else { shadow(it.get("shadow")) },
                     now,

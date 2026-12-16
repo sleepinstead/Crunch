@@ -316,7 +316,16 @@ private struct TrashCard: View {
                 // The card's own clicks (select); its pictures don't take them, its buttons do.
                 PressArea(onClick: { _, mods in onClick(mods) })
                 Group {
-                if item.kind == "text" {
+                if let shape = item.shape {
+                    VStack(alignment: .leading, spacing: 6) {
+                        Text("Shape").font(.jakarta(TypeSize.micro, 600)).foregroundStyle(t.text2)
+                            .padding(.horizontal, 6).padding(.vertical, 1)
+                            .background(RoundedRectangle(cornerRadius: Metric.Radius.xs).fill(t.surfaceSunk))
+                        ShapeGlyph(style: shape).frame(maxWidth: .infinity, maxHeight: .infinity).padding(.horizontal, 10).padding(.bottom, 6)
+                    }
+                    .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.icon).fill(t.surface)).padding(1)
+                } else if item.kind == "text" {
                     VStack(alignment: .leading, spacing: 6) {
                         Text(item.note == nil ? "Text" : "Note").font(.jakarta(TypeSize.micro, 600)).foregroundStyle(item.note == nil ? t.text2 : .black.opacity(0.65))
                             .padding(.horizontal, 6).padding(.vertical, 1)

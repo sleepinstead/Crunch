@@ -307,7 +307,7 @@ final class CanvasView: NSView {
             if let l = live[it.id] {
                 layer = l
             } else {
-                layer = it.isNote ? NoteItemLayer(item: it) : it.isText ? TextItemLayer(item: it) : ImageItemLayer(item: it)
+                layer = it.isShape ? ShapeItemLayer(item: it) : it.isNote ? NoteItemLayer(item: it) : it.isText ? TextItemLayer(item: it) : ImageItemLayer(item: it)
                 layer.contentsScale = CGFloat(screenScale)
                 layer.appearance(radius: settings.imageRadius, shadow: settings.imageShadow, dark: dark)
                 world.addSublayer(layer)
@@ -315,7 +315,7 @@ final class CanvasView: NSView {
             }
             // The editor stands in for text being edited; a note keeps its paper.
             let editing = editor?.itemId == it.id
-            if let n = layer as? NoteItemLayer { n.editing = editing } else { layer.isHidden = editing }
+            if let n = layer as? NoteItemLayer { n.editing = editing } else if let s = layer as? ShapeItemLayer { s.editing = editing } else { layer.isHidden = editing }
             layer.refresh(zoom: z, screenScale: screenScale, settled: settled)
         }
         for (id, l) in live where !keep.contains(id) {

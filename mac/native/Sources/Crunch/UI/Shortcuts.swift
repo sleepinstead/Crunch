@@ -179,6 +179,7 @@ struct ShortcutCommand: Identifiable, Hashable {
 
         .init("Arrange", "addText", "Add Text", "Pick up the text tool, then click the canvas.", ":t"),
         .init("Arrange", "addNote", "Add Sticky Note", "Put a sticky note on the canvas.", ":n"),
+        .init("Arrange", "addShape", "Add Shape", "Choose a shape to put on the canvas.", ":s"),
         .init("Arrange", "duplicate", "Duplicate", "Copy the selected layers.", "c:d"),
         .init("Arrange", "group", "Group", "Group the selected layers.", "c:g"),
         .init("Arrange", "ungroup", "Ungroup", "Take the selected group apart.", "cs:g"),
@@ -305,6 +306,7 @@ extension AppModel {
         case "revealLibrary": send(#selector(A.revealLibrary(_:)))
         case "addText": cmd("textTool")
         case "addNote": cmd("addNote")
+        case "addShape": send(#selector(A.addShape(_:)))
         case "duplicate": cmd("duplicate")
         case "group": cmd("group")
         case "ungroup": cmd("ungroup")

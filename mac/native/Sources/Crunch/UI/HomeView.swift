@@ -26,12 +26,10 @@ struct HomeView: View {
                         if model.homeLayout == "list" {
                             LazyVStack(spacing: 4) {
                                 ListHeader()
-                                NewCanvasRow()
                                 ForEach(canvases) { p in CanvasRow(project: p, model: model, picked: model.homeSelection.contains(p.id), renaming: model.renameId == p.id, image: previews.images[p.id]).equatable() }
                             }
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24, alignment: .top)], alignment: .leading, spacing: 24) {
-                                NewCanvasCard()
                                 ForEach(canvases) { p in
                                     CanvasCard(project: p, model: model, picked: model.homeSelection.contains(p.id), renaming: model.renameId == p.id,
                                                menuOpen: model.menu?.kind == "card" && model.menu?.projectId == p.id, image: previews.images[p.id],
@@ -40,7 +38,7 @@ struct HomeView: View {
                             }
                         }
                     }
-                    .padding(.horizontal, Self.margin).padding(.top, 84).padding(.bottom, 56)
+                    .padding(.horizontal, Self.margin).padding(.top, 84).padding(.bottom, model.homeSelection.isEmpty ? 56 : 110)
                     .frame(maxWidth: .infinity, minHeight: size.height, alignment: .topLeading)
                     // A click between the cards finishes renaming and lets go of the picked ones.
                     .background(PressArea(onClick: { _, _ in model.window?.makeFirstResponder(nil); model.homeSelection = [] }))
@@ -54,6 +52,7 @@ struct HomeView: View {
                 .onDisappear { model.chrome.reveal = nil }
             }
             topBar
+            SelectionBar().frame(maxHeight: .infinity, alignment: .bottom).padding(.bottom, 26)
         }
         .frame(width: size.width, height: size.height)
         .chrome()
@@ -70,14 +69,7 @@ struct HomeView: View {
             HStack(spacing: 2) {
                 TrafficLights()
                 Spacer()
-                SearchBox()
-                Button(action: model.exportSelectedCanvases) {
-                    Label { Text(model.homeSelection.count > 1 ? "Export \(model.homeSelection.count)" : "Export") } icon: { Icon("Download", size: 14) }
-                }
-                .labelStyle(TightLabel())
-                .buttonStyle(BtnStyle(kind: .secondary, small: true))
-                .disabled(model.homeSelection.isEmpty)
-                .padding(.horizontal, 8)
+                SearchBox().padding(.trailing, 6)
                 IconButton(icon: "Archive", on: model.panel == "trash", tip: "Recently deleted") { model.toggle(panel: "trash") }.anchor("open:trash")
                 IconButton(icon: "Settings", tip: "Settings", tipKey: model.key("settings")) { model.openSettings() }
             }
@@ -88,22 +80,31 @@ struct HomeView: View {
     }
 }
 
-/// Above the canvases: the order on the left, grid or list on the right.
+/// Above the canvases: how many there are, then the order, grid or list, Import and New canvas.
 private struct FilterRow: View {
     @EnvironmentObject var model: AppModel
     @Environment(\.tone) private var t
     var body: some View {
-        HStack(spacing: 4) {
-            ForEach([("recent", "Recent"), ("name", "Name"), ("oldest", "Oldest"), ("custom", "Custom")], id: \.0) { id, label in
-                Tab(label: label, on: model.homeSort == id) { withAnimation(.easeOut(duration: 0.2)) { model.homeSort = id } }
-            }
+        HStack(spacing: 8) {
+            Text(model.projects.count == 1 ? "1 canvas" : "\(model.projects.count) canvases")
+                .font(.jakarta(24, 800)).kerning(-0.7).foregroundStyle(t.text).accessibilityAddTraits(.isHeader)
             Spacer()
+            HStack(spacing: 2) {
+                ForEach([("recent", "Recent"), ("name", "Name"), ("custom", "Custom")], id: \.0) { id, label in
+                    Tab(label: label, on: model.homeSort == id || (id == "recent" && model.homeSort == "oldest")) { withAnimation(.easeOut(duration: 0.2)) { model.homeSort = id } }
+                }
+            }
+            .padding(3).background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.surfaceSunk))
             HStack(spacing: 2) {
                 ViewButton(icon: "LayoutGrid", label: "Grid", on: model.homeLayout == "grid") { model.homeLayout = "grid" }
                 ViewButton(icon: "List", label: "List", on: model.homeLayout == "list") { model.homeLayout = "list" }
             }
-            .padding(2)
-            .insetRing(t.border, radius: Metric.Radius.field)
+            .padding(3).background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.surfaceSunk))
+            Rectangle().fill(t.border).frame(width: 1, height: 20).padding(.horizontal, 4)
+            Button { model.importBackup() } label: { Label { Text("Import") } icon: { Icon("Download", size: 14) } }
+                .labelStyle(TightLabel()).buttonStyle(BtnStyle(kind: .secondary))
+            Button { model.newBoard() } label: { Label { Text("New canvas") } icon: { Icon("Plus", size: 15) } }
+                .labelStyle(TightLabel()).buttonStyle(BtnStyle(kind: .primary))
         }
         .accessibilityElement(children: .contain)
     }
@@ -114,13 +115,13 @@ private struct FilterRow: View {
         @State private var hover = false
         var body: some View {
             Button(action: action) {
-                Text(label).font(.jakarta(TypeSize.body, on ? 600 : 500))
+                Text(label).font(.jakarta(TypeSize.caption, 600))
                     .foregroundStyle(on || hover ? t.text : t.text2)
-                    .padding(.horizontal, 10).frame(height: Metric.small)
-                    .background(RoundedRectangle(cornerRadius: Metric.Radius.field).fill(on ? t.surfaceHover : .clear))
+                    .padding(.horizontal, 10).frame(height: 26)
+                    .background(Group { if on { RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(t.surface).elevation(.raised, t, radius: Metric.Radius.inner) } })
                     .contentShape(Rectangle())
             }
-            .buttonStyle(Plain(radius: Metric.Radius.field))
+            .buttonStyle(Plain(radius: Metric.Radius.inner))
             .onHover { hover = $0 }
             .accessibilityAddTraits(on ? [.isSelected] : [])
         }
@@ -133,8 +134,8 @@ private struct FilterRow: View {
         var body: some View {
             Button(action: action) {
                 Icon(icon, size: 15).foregroundStyle(on || hover ? t.text : t.text3)
-                    .frame(width: 28, height: 24)
-                    .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(on ? t.surfaceHover : .clear))
+                    .frame(width: 30, height: 26)
+                    .background(Group { if on { RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(t.surface).elevation(.raised, t, radius: Metric.Radius.inner) } })
                     .contentShape(Rectangle())
             }
             .buttonStyle(Plain(radius: Metric.Radius.sm))
@@ -383,7 +384,10 @@ private struct CanvasCard: View, Equatable {
     private func menu(_ p: CGPoint) { model.menu = ContextMenuState(point: p, world: .zero, kind: "card", projectId: project.id) }
 
     var body: some View {
-        picture
+        VStack(alignment: .leading, spacing: 10) {
+            picture
+            caption
+        }
         .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
         .onHover { hover = $0 }
         .accessibilityElement(children: .contain)
@@ -394,22 +398,21 @@ private struct CanvasCard: View, Equatable {
     private var caption: some View {
         VStack(alignment: .leading, spacing: 2) {
             if renaming {
-                InlineField(text: project.name, font: Fonts.jakarta(size: TypeSize.emphasis, weight: 600), minWidth: 60, maxWidth: 180, color: NSColor(ink)) { model.rename(board: project.id, to: $0) }
+                InlineField(text: project.name, font: Fonts.jakarta(size: TypeSize.emphasis, weight: 600), minWidth: 60, maxWidth: 180, color: NSColor(t.text)) { model.rename(board: project.id, to: $0) }
                     .padding(.horizontal, 6).padding(.vertical, 1)
-                    .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(Color.hex(project.bgColor)))
+                    .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(t.surface))
                     .insetRing(t.accent, radius: Metric.Radius.sm)
                     .padding(.horizontal, -6).padding(.vertical, -1)
             } else {
-                Text(project.name).font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(ink).lineLimit(1).truncationMode(.tail)
+                Text(project.name).font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(t.text).lineLimit(1).truncationMode(.tail)
                     .allowsHitTesting(false)
             }
             TimelineView(.periodic(from: .now, by: 30)) { _ in
-                Text(CanvasTime.label(project.usedAt)).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(ink.opacity(0.7)).lineLimit(1)
+                Text(CanvasTime.label(project.usedAt)).font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3).lineLimit(1)
             }
             .allowsHitTesting(false)
         }
-        .modifier(Glow(color: ground(0.06)))
-        .padding(16)
+        .padding(.horizontal, 2)
     }
 
     private var picture: some View {
@@ -439,7 +442,6 @@ private struct CanvasCard: View, Equatable {
                 if picked || dropHere { shape.strokeBorder(t.accent, style: StrokeStyle(lineWidth: 2.5, dash: dropHere && !picked ? [6, 5] : [])).allowsHitTesting(false) }
             }
             .animation(.easeOut(duration: 0.12), value: picked)
-            .overlay(alignment: .bottomLeading) { FocusReader(id: key) { focused, visible in caption.opacity(lit || (focused && visible) ? 1 : 0) } }
             .overlay(alignment: .topTrailing) {
                 if lit {
                     Button { menu(CGPoint(x: frame.maxX - 40, y: frame.minY + 46)) } label: {
@@ -621,6 +623,55 @@ private final class CanvasFile: NSFilePromiseProvider, NSFilePromiseProviderDele
         Task {
             do { try await LibraryAPI.export(canvases: [id], to: url); completionHandler(nil) } catch { completionHandler(error) }
             await MainActor.run { self.done() }
+        }
+    }
+}
+
+/// While canvases are picked: how many, and what to do with them.
+private struct SelectionBar: View {
+    @EnvironmentObject var model: AppModel
+    @Environment(\.motion) private var motion
+    var body: some View {
+        let n = model.homeSelection.count
+        let picked = model.homeCanvases.filter { model.homeSelection.contains($0.id) }
+        ZStack {
+            if n > 0 {
+                HStack(spacing: 6) {
+                    Text("\(n) selected").font(.jakarta(13, 600)).foregroundStyle(.white).lineLimit(1).fixedSize().padding(.trailing, 8).monospacedDigit()
+                    BarButton(icon: "Upload", label: "Export") { model.exportSelectedCanvases() }
+                    BarButton(icon: "CopyPlus", label: "Duplicate") { picked.forEach { model.duplicate(board: $0.id) } }
+                    BarButton(icon: "Trash2", label: "Delete", danger: true) { model.confirmDelete = picked }
+                    BarButton(icon: "X", label: nil) { model.homeSelection = [] }.accessibilityLabel("Clear selection")
+                }
+                .padding(.leading, 16).padding(.trailing, 6).padding(.vertical, 6)
+                .fixedSize()
+                .background(RoundedRectangle(cornerRadius: 14, style: .continuous).fill(Color.hex(0x191919)).shadow(color: .black.opacity(0.25), radius: 15, y: 10))
+                .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).strokeBorder(Color.white.opacity(0.08)))
+                .chrome()
+                .transition(.opacity.combined(with: .offset(y: 10)))
+            }
+        }
+        .animation(motion == 0 ? nil : .timingCurve(0.2, 0.9, 0.3, 1, duration: 0.3 * motion), value: n > 0)
+    }
+
+    private struct BarButton: View {
+        let icon: String, label: String?
+        var danger = false
+        let action: () -> Void
+        @State private var hover = false
+        var body: some View {
+            Button(action: action) {
+                HStack(spacing: 6) {
+                    Icon(icon, size: 14)
+                    if let label { Text(label).font(.jakarta(13, 600)).lineLimit(1).fixedSize() }
+                }
+                .foregroundStyle(danger ? Color.hex(0xFCA5A5) : .white)
+                .padding(.horizontal, label == nil ? 9 : 11).frame(height: 32)
+                .background(RoundedRectangle(cornerRadius: 9).fill(Color.white.opacity(hover ? 0.16 : 0.08)))
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(Plain(radius: 9))
+            .onHover { hover = $0 }
         }
     }
 }

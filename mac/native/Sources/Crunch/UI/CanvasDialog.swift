@@ -99,7 +99,7 @@ struct CanvasDialog: View {
             .frame(width: Self.W, height: Self.H)
             .scaleEffect(k)
             .frame(width: size.width, height: size.height)
-            TrafficLights().padding(.leading, 23).padding(.top, 18).frame(width: size.width, height: size.height, alignment: .topLeading)
+            
         }
         .frame(width: size.width, height: size.height)
         .accessibilityElement(children: .contain)

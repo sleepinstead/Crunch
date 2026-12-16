@@ -83,6 +83,14 @@ struct RootView: View {
                 // Over the dialogs: the new canvas popup has a colour of its own.
                 FillPopupView()
                 if model.tour { OnboardingView(size: g.size) }
+                // The window's buttons over full-screen pages (the tour, New canvas): still, where
+                // the home page has them, never part of a page's opening or closing.
+                if model.tour || model.canvasDialog != nil {
+                    TrafficLights().padding(.leading, 23).frame(height: SidebarView.headerHeight + 2 * SidebarView.top)
+                        .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
+                        .environment(\.tone, model.tour ? .light : tone)
+                        .transition(.identity)
+                }
                 TooltipView()
             }
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)

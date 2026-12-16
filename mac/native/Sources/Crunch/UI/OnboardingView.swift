@@ -67,7 +67,7 @@ struct OnboardingView: View {
             .clipped()
             VStack { Spacer(); footer.scaleEffect(k, anchor: .bottom) }
             // The window's own buttons, where the rest of Crunch has them.
-            TrafficLights().padding(.leading, 23).padding(.top, 18).frame(width: size.width, height: size.height, alignment: .topLeading)
+            
         }
         .frame(width: size.width, height: size.height)
         .environment(\.tone, .light)

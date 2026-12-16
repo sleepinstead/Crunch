@@ -27,6 +27,11 @@ sed -e "s/__VERSION__/$version/g" -e "s/__BUNDLE_ID__/${CRUNCH_BUNDLE_ID:-com.cr
 cp native/Resources/icon.icns "$app/Contents/Resources/icon.icns"
 cp -R native/Resources/fonts "$app/Contents/Resources/fonts"
 cp -R native/Resources/onboarding "$app/Contents/Resources/onboarding"
+cp -R native/Resources/doodles "$app/Contents/Resources/doodles"
+# Crunch's own licence and the licences of what it ships (Settings › General › Legal).
+python3 scripts/notices.py
+cp native/Resources/notices.txt "$app/Contents/Resources/notices.txt"
+cp ../LICENSE "$app/Contents/Resources/LICENSE.txt"
 printf 'APPL????' > "$app/Contents/PkgInfo"
 codesign --force --sign - --options runtime --timestamp=none "$app"
 codesign --verify --deep --strict "$app"

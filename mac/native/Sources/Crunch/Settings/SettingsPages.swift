@@ -100,6 +100,7 @@ struct GeneralPage: View {
     @EnvironmentObject var model: AppModel
     @State private var status: String?
     @State private var checking = false
+    @State private var legal: LegalText?
 
     var body: some View {
         SettingsForm {
@@ -125,7 +126,16 @@ struct GeneralPage: View {
                     Button("Contact Crunch") { openContact() }
                 }
             }
+            Section("Legal") {
+                SettingsRow(label: SettingsLabel("Licence", "Crunch is free and open source, under the MIT License.", "doc.text.fill", .gray)) {
+                    Button("Show Licence") { legal = .licence }
+                }
+                SettingsRow(label: SettingsLabel("Acknowledgements", "Fonts, icons, illustrations and libraries Crunch is built with.", "heart.text.square.fill", .pink)) {
+                    Button("Show Acknowledgements") { legal = .notices }
+                }
+            }
         }
+        .sheet(item: $legal) { LegalSheet(text: $0) }
     }
 
     private func check() {
@@ -479,4 +489,54 @@ struct LibraryPage: View {
             }
         }
     }
+}
+
+// MARK: Legal
+
+enum LegalText: String, Identifiable {
+    case licence, notices
+    var id: String { rawValue }
+    var title: String { self == .licence ? "Licence" : "Acknowledgements" }
+    /// Bundled by build-native.sh; read from the source tree in debug builds.
+    var body: String {
+        let file = self == .licence ? "LICENSE.txt" : "notices.txt"
+        if let url = Bundle.main.resourceURL?.appendingPathComponent(file), let s = try? String(contentsOf: url, encoding: .utf8) { return s }
+        let src = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent(self == .licence ? "../../../../../LICENSE" : "../../../Resources/notices.txt")
+        return (try? String(contentsOf: src, encoding: .utf8)) ?? "Not found."
+    }
+}
+
+private struct LegalSheet: View {
+    let text: LegalText
+    @Environment(\.dismiss) private var dismiss
+    var body: some View {
+        VStack(spacing: 0) {
+            Text(text.title).font(.headline).padding(.vertical, 12)
+            Divider()
+            LegalTextView(string: text.body)
+            Divider()
+            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }.padding(12)
+        }
+        .frame(width: 600, height: 520)
+    }
+}
+
+/// Plain selectable text; AppKit, since the acknowledgements run to thousands of lines.
+private struct LegalTextView: NSViewRepresentable {
+    let string: String
+    func makeNSView(context: Context) -> NSScrollView {
+        let v = NSTextView.scrollableTextView()
+        let t = v.documentView as! NSTextView
+        t.isEditable = false
+        t.isSelectable = true
+        t.drawsBackground = false
+        t.textContainerInset = NSSize(width: 16, height: 14)
+        t.font = .systemFont(ofSize: 12)
+        t.textColor = .labelColor
+        t.string = string
+        v.drawsBackground = false
+        return v
+    }
+    func updateNSView(_ v: NSScrollView, context: Context) {}
 }

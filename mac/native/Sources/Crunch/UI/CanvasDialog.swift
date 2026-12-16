@@ -120,12 +120,12 @@ struct CanvasDialog: View {
         let ink: Tone = dark ? .of(dark: true, accent: model.settings.accent) : .of(dark: false, accent: model.settings.accent)
         return ZStack(alignment: .topLeading) {
             BackgroundArt(board: d.board, scale: 1)
-            sample(3, 96, 220, 250, -2); sample(0, 380, 180, 290, 1.5); sample(1, 700, 250, 200, 0)
-            sample(4, 250, 500, 230, 1); sample(2, 520, 510, 250, -1)
+            doodle("selfie", 90, 230, 190); doodle("doggie", 340, 250, 300); doodle("dancing", 680, 210, 240)
+            doodle("sitting-reading", 70, 520, 290); doodle("plant", 420, 540, 220); doodle("meditating", 640, 600, 240)
             Text("Collect first, sort later").font(.jakarta(14, 600)).foregroundStyle(Color.hex(0x4A3F10)).lineSpacing(14 * 0.35 - 3)
                 .frame(width: 150, alignment: .leading).padding(14)
                 .background(Color.hex(NoteStyle.hex("yellow")).shadow(color: Color.hex(0x503C00, 0.2), radius: 5, y: 3))
-                .rotationEffect(.degrees(2)).offset(x: 760, y: 520)
+                .rotationEffect(.degrees(2)).offset(x: 740, y: 470)
             DialogField(placeholder: "Name your canvas", accessibilityName: "Canvas name", text: $d.name, focused: $naming, tone: ink,
                         onSubmit: submit, onCancel: close, fontSize: 64, fontWeight: 800)
                 .frame(width: 856, height: 84)
@@ -138,17 +138,14 @@ struct CanvasDialog: View {
         }
         .frame(width: 968, height: 824, alignment: .topLeading)
         .clipShape(shape)
-        .overlay(shape.strokeBorder(t.dark ? Color.white.opacity(0.06) : Color.black.opacity(0.06)))
-        .shadow(color: .black.opacity(t.dark ? 0.45 : 0.12), radius: 40, y: 30)
+        .overlay(shape.strokeBorder(t.dark ? Color.white.opacity(0.14) : Color.black.opacity(0.12), lineWidth: 1))
         .animation(.easeOut(duration: 0.3), value: d.color)
     }
 
-    private func sample(_ i: Int, _ x: CGFloat, _ y: CGFloat, _ s: CGFloat, _ rot: Double) -> some View {
-        Samples.image(i).resizable().aspectRatio(contentMode: .fill).frame(width: s, height: s)
-            .clipShape(RoundedRectangle(cornerRadius: max(2, model.settings.imageRadius), style: .continuous))
-            .shadow(color: .black.opacity(0.10), radius: 1, y: 1)
-            .shadow(color: .black.opacity(0.16), radius: 13, y: 10)
-            .rotationEffect(.degrees(rot)).offset(x: x, y: y)
+    /// An Open Doodles illustration, loose on the canvas, in its own colours.
+    private func doodle(_ name: String, _ x: CGFloat, _ y: CGFloat, _ w: CGFloat) -> some View {
+        Doodles.image(name).resizable().interpolation(.high).aspectRatio(contentMode: .fit).frame(width: w)
+            .offset(x: x, y: y)
             .accessibilityHidden(true)
     }
 
@@ -184,7 +181,7 @@ struct CanvasDialog: View {
             HStack(spacing: 10) {
                 Button(action: close) { HStack(spacing: 10) { Text("Cancel"); Keycap(text: "esc") }.frame(maxWidth: .infinity) }
                     .buttonStyle(SheetButton(primary: false)).frame(width: 150)
-                Button(action: submit) { HStack(spacing: 10) { Text(isNew ? "Create canvas" : "Save"); Keycap(text: "↩") }.frame(maxWidth: .infinity) }
+                Button(action: submit) { HStack(spacing: 10) { Text(isNew ? "Create canvas" : "Save"); Keycap(text: "↩", onAccent: true) }.frame(maxWidth: .infinity) }
                     .buttonStyle(SheetButton(primary: true))
             }
         }
@@ -346,10 +343,15 @@ private struct PatternTile: View {
 /// A key's name inside a button.
 private struct Keycap: View {
     let text: String
+    /// On the blue button: a light key with white text, so it reads against the accent.
+    var onAccent = false
+    @Environment(\.tone) private var t
     var body: some View {
-        Text(text).font(.jakarta(11, 600)).padding(.horizontal, 6).padding(.bottom, 1)
+        Text(text).font(.system(size: onAccent ? 12 : 11, weight: .bold)).foregroundStyle(onAccent ? Color.white : t.text2)
+            .padding(.horizontal, 6)
             .frame(minWidth: 22, minHeight: 20)
-            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(white: 0.5, opacity: 0.22)))
+            .background(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(onAccent ? Color.white.opacity(0.28) : Color(white: 0.5, opacity: 0.22)))
+            .offset(y: onAccent ? 1.5 : 0)
             .accessibilityHidden(true)
     }
 }
@@ -599,5 +601,20 @@ struct BackgroundControls: View {
                 }
             }
         }
+    }
+}
+
+/// Open Doodles (CC0) for the New canvas preview.
+enum Doodles {
+    private static var cache: [String: NSImage] = [:]
+    static func image(_ name: String) -> Image {
+        if let i = cache[name] { return Image(nsImage: i) }
+        let file = "doodles/\(name).png"
+        let url = Bundle.main.resourceURL?.appendingPathComponent(file)
+        let img = url.flatMap(NSImage.init(contentsOf:))
+            ?? NSImage(contentsOf: URL(fileURLWithPath: #filePath).deletingLastPathComponent().appendingPathComponent("../../../Resources/\(file)"))
+            ?? NSImage()
+        cache[name] = img
+        return Image(nsImage: img)
     }
 }

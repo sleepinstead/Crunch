@@ -20,6 +20,8 @@ struct SettingsEntry: Identifiable, Hashable {
         .init(title: "Show sidebar on hover", page: .general, symbol: "sidebar.left", words: "edge peek"),
         .init(title: "Welcome tour", page: .general, symbol: "sparkles", words: "help tutorial intro"),
         .init(title: "Contact", page: .general, symbol: "envelope.fill", words: "bug feedback email support help"),
+        .init(title: "Licence", page: .general, symbol: "doc.text.fill", words: "license mit legal open source"),
+        .init(title: "Acknowledgements", page: .general, symbol: "heart.text.square.fill", words: "credits licenses licences third party notices fonts icons legal"),
         .init(title: "Theme", page: .appearance, symbol: "circle.lefthalf.filled", words: "dark light mode appearance"),
         .init(title: "Accent color", page: .appearance, symbol: "paintpalette.fill", words: "colour highlight tint"),
         .init(title: "Animation speed", page: .appearance, symbol: "hare.fill", words: "motion fast slow"),

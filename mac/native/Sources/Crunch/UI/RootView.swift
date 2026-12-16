@@ -5,6 +5,8 @@ import SwiftUI
 struct RootView: View {
     @EnvironmentObject var model: AppModel
     @State private var anchors: [String: CGRect] = [:]
+    /// The still window buttons stay until a full-screen page has finished fading out.
+    @State private var lightsHeld = false
 
     var body: some View {
         let tone = model.tone
@@ -85,7 +87,7 @@ struct RootView: View {
                 if model.tour { OnboardingView(size: g.size) }
                 // The window's buttons over full-screen pages (the tour, New canvas): still, where
                 // the home page has them, never part of a page's opening or closing.
-                if model.tour || model.canvasDialog != nil {
+                if model.tour || model.canvasDialog != nil || lightsHeld {
                     TrafficLights().padding(.leading, 23).frame(height: SidebarView.headerHeight + 2 * SidebarView.top)
                         .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
                         .environment(\.tone, model.tour ? .light : tone)
@@ -96,6 +98,9 @@ struct RootView: View {
             .frame(width: g.size.width, height: g.size.height, alignment: .topLeading)
         }
         .coordinateSpace(name: "root")
+        .onChange(of: model.tour || model.canvasDialog != nil) { up in
+            if up { lightsHeld = true } else { DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { lightsHeld = false } }
+        }
         .onPreferenceChange(AnchorKey.self) { a in
             anchors = a
             model.panelFrames = a.filter { $0.key.hasPrefix("panel:") || $0.key.hasPrefix("open:") || $0.key.hasPrefix("sidebar:") }

@@ -198,7 +198,7 @@ extension CanvasView {
         guard let store, store.loaded, gesture == nil else { return }
         stopAnimation()
         if textTool && button == 0 && !spaceDown {
-            if let it = item(at: p), it.isText { startEdit(it.id) } else { createText(at: toWorld(p)) }
+            if let it = item(at: p), it.isText, !it.isLine { startEdit(it.id) } else { createText(at: toWorld(p)) }
             return
         }
         if button == 1 || spaceDown {

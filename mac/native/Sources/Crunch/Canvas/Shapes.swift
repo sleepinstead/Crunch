@@ -62,31 +62,44 @@ struct ShapeKind {
         return p
     }
 
-    /// The outline in a box of this size, y down. A line runs across the middle.
-    func path(_ size: CGSize) -> CGPath {
+    /// How far in from the box's edge an outline (or a line's round end) of this width is drawn,
+    /// so that all of it stays inside the box: the box is what is selected, snapped and exported.
+    static func inset(_ size: CGSize, stroke: Double) -> Double {
+        max(0, min(stroke / 2, size.width / 2 - 0.5, size.height / 2 - 0.5))
+    }
+
+    /// The outline in a box of this size, y down, drawn in from the edge by half a stroke this wide.
+    /// A line runs across the middle.
+    func path(_ size: CGSize, stroke: Double = 0) -> CGPath {
         let w = max(size.width, 0.1), h = max(size.height, 0.1)
         let p = CGMutablePath()
+        if isLine {
+            // A line is thin across: its ends come in, its middle stays put.
+            let s = max(0, min(stroke / 2, w / 2 - 0.5))
+            p.move(to: CGPoint(x: s, y: h / 2))
+            p.addLine(to: CGPoint(x: w - s, y: h / 2))
+            return p
+        }
+        let s = Self.inset(size, stroke: stroke)
+        let r = CGRect(x: s, y: s, width: max(0.1, w - 2 * s), height: max(0.1, h - 2 * s))
         switch id {
-        case "line", "arrow":
-            p.move(to: CGPoint(x: 0, y: h / 2))
-            p.addLine(to: CGPoint(x: w, y: h / 2))
         case "rounded":
-            let r = min(w, h) * 0.2
-            p.addRoundedRect(in: CGRect(x: 0, y: 0, width: w, height: h), cornerWidth: r, cornerHeight: r)
+            let c = min(r.width, r.height) * 0.2
+            p.addRoundedRect(in: r, cornerWidth: c, cornerHeight: c)
         case "circle":
-            p.addEllipse(in: CGRect(x: 0, y: 0, width: w, height: h))
+            p.addEllipse(in: r)
         default:
-            var t = CGAffineTransform(scaleX: w / 100, y: h / 100)
+            var t = CGAffineTransform(translationX: r.minX, y: r.minY).scaledBy(x: r.width / 100, y: r.height / 100)
             return Self.unit(svg ?? "M0 0H100V100H0Z").copy(using: &t) ?? p
         }
         return p
     }
 
-    /// An arrow's head at the line's right end, as open strokes.
+    /// An arrow's head at the line's right end, as open strokes (its tip clear of the box's edge).
     static func head(_ size: CGSize, width: Double) -> CGPath {
         let p = CGMutablePath()
         let len = min(max(12, width * 4.5), size.width * 0.45)
-        let tip = CGPoint(x: size.width, y: size.height / 2), a = 32 * Double.pi / 180
+        let tip = CGPoint(x: size.width - max(0, min(width / 2, size.width / 2 - 0.5)), y: size.height / 2), a = 32 * Double.pi / 180
         p.move(to: CGPoint(x: tip.x - len * cos(a), y: tip.y - len * sin(a)))
         p.addLine(to: tip)
         p.addLine(to: CGPoint(x: tip.x - len * cos(a), y: tip.y + len * sin(a)))
@@ -178,9 +191,9 @@ final class ShapeItemLayer: ItemLayer {
         let style = new.shape ?? ShapeStyle.new("square")
         let size = CGSize(width: new.w, height: new.h)
         for l in [outline, head, ink] { l.frame = bounds }
-        outline.path = style.kind.path(size)
-        outline.fillColor = style.fill.map { Colors.cg($0) }
         let stroke = style.isLine ? max(0.5, style.width) : style.width
+        outline.path = style.kind.path(size, stroke: stroke)
+        outline.fillColor = style.isLine ? nil : style.fill.map { Colors.cg($0) }
         outline.strokeColor = stroke > 0 ? Colors.cg(style.stroke) : nil
         outline.lineWidth = stroke
         head.isHidden = style.kind.id != "arrow"
@@ -234,13 +247,13 @@ final class ShapeItemLayer: ItemLayer {
         ctx.saveGState()
         ctx.setLineJoin(.round)
         ctx.setLineCap(.round)
-        let path = style.kind.path(size)
+        let stroke = style.isLine ? max(0.5, style.width) : style.width
+        let path = style.kind.path(size, stroke: stroke)
         if let f = style.fill, !style.isLine {
             ctx.addPath(path)
             ctx.setFillColor(Colors.cg(f))
             ctx.fillPath()
         }
-        let stroke = style.isLine ? max(0.5, style.width) : style.width
         if stroke > 0 {
             ctx.setStrokeColor(Colors.cg(style.stroke))
             ctx.setLineWidth(stroke)

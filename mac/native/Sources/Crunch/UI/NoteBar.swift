@@ -67,8 +67,10 @@ struct NoteBar: View {
                     .accessibilityLabel("Fill")
                 }
                 Button { open("outline") } label: {
-                    OutlineMark(color: same { $0.shape?.stroke ?? "#191919" }.map { Color.hex($0) } ?? t.text,
-                                width: same { $0.shape?.width ?? 0 } ?? 1.5, line: allLines)
+                    let strokeHex = same { $0.shape?.stroke ?? "#191919" }
+                    OutlineMark(color: strokeHex.map { Color.hex($0) } ?? t.text,
+                                width: same { $0.shape?.width ?? 0 } ?? 1.5, line: allLines,
+                                faint: strokeHex.map { Colors.faint($0, onDark: t.dark) } ?? false)
                         .frame(width: Metric.icon, height: Metric.icon)
                 }
                 .buttonStyle(ChipStyle(on: model.noteMenu == "outline"))
@@ -260,11 +262,15 @@ private struct NoteSwatch<Dot: View>: View {
 /// The outline button's mark: a rounded square (a line, for lines) drawn in the outline's colour and width.
 private struct OutlineMark: View {
     let color: Color, width: Double, line: Bool
+    /// The colour would vanish on the bar (white on light, black on dark): it gets a grey edge.
+    var faint = false
     var body: some View {
         Canvas { ctx, size in
             let w = CGFloat(min(3, max(1.2, width == 0 ? 1.2 : width / 1.6)))
+            let edge = GraphicsContext.Shading.color(Color(white: 0.5, opacity: 0.6))
             if line {
                 var p = Path(); p.move(to: CGPoint(x: 3, y: size.height - 3)); p.addLine(to: CGPoint(x: size.width - 3, y: 3))
+                if faint { ctx.stroke(p, with: edge, style: StrokeStyle(lineWidth: w + 1.6, lineCap: .round)) }
                 ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: w, lineCap: .round))
             } else {
                 let r = CGRect(x: 2.5, y: 2.5, width: size.width - 5, height: size.height - 5)
@@ -274,6 +280,7 @@ private struct OutlineMark: View {
                     var slash = Path(); slash.move(to: CGPoint(x: 1.5, y: size.height - 1.5)); slash.addLine(to: CGPoint(x: size.width - 1.5, y: 1.5))
                     ctx.stroke(slash, with: .color(Color.hex("#E5484D")), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
                 } else {
+                    if faint { ctx.stroke(Path(roundedRect: r, cornerRadius: 3.5), with: edge, style: StrokeStyle(lineWidth: w + 1.6)) }
                     ctx.stroke(Path(roundedRect: r, cornerRadius: 3.5), with: .color(color), style: StrokeStyle(lineWidth: w))
                 }
             }

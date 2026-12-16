@@ -8,6 +8,7 @@ struct ShapeGlyph: View {
     let style: ShapeStyle
     /// The outline's width at this size.
     var line: CGFloat = 1.5
+    @Environment(\.tone) private var t
     var body: some View {
         GeometryReader { g in
             let kind = style.kind
@@ -16,16 +17,25 @@ struct ShapeGlyph: View {
             let box = kind.isLine ? CGSize(width: side, height: side * 0.2) : CGSize(width: side, height: side)
             let origin = CGPoint(x: (g.size.width - box.width) / 2, y: (g.size.height - box.height) / 2)
             let path = Path(kind.path(box)).offsetBy(dx: origin.x, dy: origin.y)
-            let stroke = Color.hex(style.isLine ? style.stroke : "#191919")
+            let head = Path(ShapeKind.head(box, width: 1.2)).offsetBy(dx: origin.x, dy: origin.y)
+            let lineStyle = StrokeStyle(lineWidth: max(line, 1.5), lineCap: .round, lineJoin: .round)
+            // A colour that would vanish on this surface (black on dark, white on light) gets a grey edge.
+            let edge = Color(white: 0.5, opacity: 0.6)
             ZStack {
-                if let f = style.fill, !kind.isLine { path.fill(Color.hex(f)) }
-                if kind.isLine || style.width > 0 || style.fill == nil || style.fill?.uppercased() == "#FFFFFF" {
-                    path.stroke(kind.isLine ? stroke : style.width > 0 ? Color.hex(style.stroke) : Color.black.opacity(0.35),
-                                style: StrokeStyle(lineWidth: kind.isLine ? max(line, 1.5) : line, lineCap: .round, lineJoin: .round))
-                }
-                if kind.id == "arrow" {
-                    Path(ShapeKind.head(box, width: 1.2)).offsetBy(dx: origin.x, dy: origin.y)
-                        .stroke(stroke, style: StrokeStyle(lineWidth: max(line, 1.5), lineCap: .round, lineJoin: .round))
+                if kind.isLine {
+                    if Colors.faint(style.stroke, onDark: t.dark) {
+                        path.stroke(edge, style: StrokeStyle(lineWidth: max(line, 1.5) + 1.5, lineCap: .round, lineJoin: .round))
+                        if kind.id == "arrow" { head.stroke(edge, style: StrokeStyle(lineWidth: max(line, 1.5) + 1.5, lineCap: .round, lineJoin: .round)) }
+                    }
+                    path.stroke(Color.hex(style.stroke), style: lineStyle)
+                    if kind.id == "arrow" { head.stroke(Color.hex(style.stroke), style: lineStyle) }
+                } else {
+                    if let f = style.fill { path.fill(Color.hex(f)) }
+                    if style.width > 0 && !Colors.faint(style.stroke, onDark: t.dark) {
+                        path.stroke(Color.hex(style.stroke), style: StrokeStyle(lineWidth: line, lineJoin: .round))
+                    } else if style.fill.map({ Colors.faint($0, onDark: t.dark) }) ?? true {
+                        path.stroke(edge, style: StrokeStyle(lineWidth: line, lineJoin: .round))
+                    }
                 }
             }
         }

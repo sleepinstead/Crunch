@@ -157,6 +157,15 @@ enum Colors {
         return (r, g, b)
     }
 
+    /// Relative luminance, 0 (black) to 1 (white); nil for a colour that isn't #RRGGBB.
+    static func lum(_ hex: String) -> Double? { rgb(hex).map { luminance($0.0, $0.1, $0.2) } }
+
+    /// Too close to a light (or dark) surface to be seen on it without an edge.
+    static func faint(_ hex: String, onDark dark: Bool) -> Bool {
+        guard let l = lum(hex) else { return false }
+        return dark ? l < 0.05 : l > 0.75
+    }
+
     /// Whether text or a mark on this colour should be black rather than white.
     static func wantsBlack(on c: (Double, Double, Double)) -> Bool { luminance(c.0, c.1, c.2) > 0.4 }
 

@@ -99,7 +99,7 @@ final class AppModel: ObservableObject {
 
     /// The shapes picker, over the dock's +.
     func openShapes(at world: CGPoint? = nil) {
-        guard !home, canvas.store != nil else { return }
+        guard !home, !presenting, !tour, !modalOpen, canvas.store != nil else { return }
         menu = nil
         shapeAt = world
         popover = "shapes"

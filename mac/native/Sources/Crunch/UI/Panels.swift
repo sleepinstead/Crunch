@@ -168,7 +168,7 @@ struct TrashPanel: View {
                             }.foregroundStyle(t.text3).padding(.top, 40).frame(maxWidth: .infinity)
                         } else if let items {
                             if items.isEmpty {
-                                Text("Nothing here. Deleted images and text will show up in this list.").foregroundStyle(t.text3)
+                                Text("Nothing here. Deleted images, text, notes and shapes will show up in this list.").foregroundStyle(t.text3)
                                     .multilineTextAlignment(.center).padding(.top, 40).frame(maxWidth: .infinity)
                             } else {
                                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 16) {

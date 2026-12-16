@@ -60,7 +60,7 @@ struct ShapePicker: View {
         .background(RoundedRectangle(cornerRadius: Metric.Radius.popover, style: .circular).fill(t.surface).elevation(.popup, t, radius: Metric.Radius.popover))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Shapes")
-        .focusScope("shapes", onEscape: { close() }, initial: "shape-square")
+        .focusScope("shapes", onEscape: { close() }, initial: "shape-square", columns: 5)
         .onDisappear { model.shapeAt = nil }
     }
 

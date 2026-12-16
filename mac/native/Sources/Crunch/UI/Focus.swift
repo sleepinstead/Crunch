@@ -44,6 +44,8 @@ final class FocusScope: ObservableObject {
     var keys: ((NSEvent) -> Bool)?
     /// Menus close when a key they don't use is pressed (the key then does its usual thing).
     var closesOnOtherKeys = false
+    /// A group laid out as a grid this many wide: ↑ and ↓ move a row (0: a row or list, every arrow moves one).
+    var columns = 0
     /// Brings a control into view when the keyboard moves to it (scrolling drawers).
     var reveal: ((String) -> Void)?
     private var typed = ""
@@ -121,7 +123,8 @@ final class FocusScope: ObservableObject {
         if let keys, keys(e) { return true }
         if cmd { return dismissForOtherKey() }
         if let f = focused, let k = items[f]?.onKey, k(e) { return true }
-        let arrowsKeys: [UInt16: Int] = [123: -1, 124: 1, 125: 1, 126: -1]
+        let row = max(1, columns)
+        let arrowsKeys: [UInt16: Int] = [123: -1, 124: 1, 125: row, 126: -row]
         if let f = focused, let g = items[f]?.group, let d = arrowsKeys[e.keyCode] {
             move(d, within: g)
             return true
@@ -207,9 +210,9 @@ extension View {
     /// `active`: for views that stay in place while hidden (drawers), the scope opens with them.
     func focusScope(_ name: String, active: Bool = true, arrows: FocusScope.Arrows = .none, closesOnOtherKeys: Bool = false,
                     onEscape: (() -> Void)? = nil, defaultAction: (() -> Void)? = nil, initial: String? = nil,
-                    keys: ((NSEvent) -> Bool)? = nil) -> some View {
+                    keys: ((NSEvent) -> Bool)? = nil, columns: Int = 0) -> some View {
         modifier(ScopeModifier(name: name, active: active, arrows: arrows, closesOnOtherKeys: closesOnOtherKeys,
-                               onEscape: onEscape, defaultAction: defaultAction, initial: initial, keys: keys))
+                               onEscape: onEscape, defaultAction: defaultAction, initial: initial, keys: keys, columns: columns))
     }
 
     /// Joins an existing scope (the dock and sidebar share the app's).
@@ -233,6 +236,7 @@ private struct ScopeModifier: ViewModifier {
     let defaultAction: (() -> Void)?
     let initial: String?
     let keys: ((NSEvent) -> Bool)?
+    var columns = 0
     @StateObject private var scope = FocusScope("")
 
     func body(content: Content) -> some View {
@@ -242,6 +246,7 @@ private struct ScopeModifier: ViewModifier {
         scope.onEscape = onEscape
         scope.defaultAction = defaultAction
         scope.keys = keys
+        scope.columns = columns
         return ScrollViewReader { proxy in
             content
                 .environment(\.focusScope, scope)

@@ -133,9 +133,10 @@ struct NoteBar: View {
     private var fillPanel: some View {
         let now = fills.count == 1 ? fills.first! : "mixed"
         return VStack(alignment: .leading, spacing: 2) {
+            // Two rows of seven: the thirteen colours, then no fill.
             ForEach(0..<2, id: \.self) { row in
                 HStack(spacing: 2) {
-                    ForEach(ShapeStyle.fills[(row * 6)..<(row * 6 + 6)], id: \.hex) { c in
+                    ForEach(ShapeStyle.fills[(row * 7)..<min(ShapeStyle.fills.count, row * 7 + 7)], id: \.hex) { c in
                         NoteSwatch(name: c.name, on: now == c.hex, action: { set(["fill": c.hex]) }) { hexDot(c.hex, size: 20) }
                     }
                     if row == 1 {
@@ -267,8 +268,14 @@ private struct OutlineMark: View {
                 ctx.stroke(p, with: .color(color), style: StrokeStyle(lineWidth: w, lineCap: .round))
             } else {
                 let r = CGRect(x: 2.5, y: 2.5, width: size.width - 5, height: size.height - 5)
-                ctx.stroke(Path(roundedRect: r, cornerRadius: 3.5), with: .color(width == 0 ? color.opacity(0.35) : color),
-                           style: StrokeStyle(lineWidth: w, dash: width == 0 ? [2, 2] : []))
+                if width == 0 {
+                    // No outline: a grey square with a red slash, like "no fill".
+                    ctx.stroke(Path(roundedRect: r, cornerRadius: 3.5), with: .color(Color(white: 0.5, opacity: 0.7)), style: StrokeStyle(lineWidth: 1.4))
+                    var slash = Path(); slash.move(to: CGPoint(x: 1.5, y: size.height - 1.5)); slash.addLine(to: CGPoint(x: size.width - 1.5, y: 1.5))
+                    ctx.stroke(slash, with: .color(Color.hex("#E5484D")), style: StrokeStyle(lineWidth: 1.5, lineCap: .round))
+                } else {
+                    ctx.stroke(Path(roundedRect: r, cornerRadius: 3.5), with: .color(color), style: StrokeStyle(lineWidth: w))
+                }
             }
         }
         .frame(width: 16, height: 16)

@@ -723,6 +723,34 @@ pub fn collect_garbage(conn: &Connection, paths: &Paths, older_than_ms: i64) -> 
 
 #[cfg(test)]
 pub mod tests {
+
+    #[test]
+    fn videos_names_and_extensions_are_read_carefully() {
+        let ftyp = |brand: &[u8]| [&[0, 0, 0, 0x18][..], b"ftyp", brand, &[0; 12]].concat();
+        assert_eq!(sniff_video(&ftyp(b"isom")), Some(("mp4", "video/mp4")));
+        assert_eq!(sniff_video(&ftyp(b"qt  ")), Some(("mov", "video/quicktime")));
+        assert_eq!(sniff_video(&ftyp(b"M4V ")), Some(("m4v", "video/x-m4v")));
+        assert_eq!(sniff_video(&ftyp(b"M4A ")), None, "audio only");
+        assert_eq!(sniff_video(&ftyp(b"heic")), None, "a still image");
+        assert_eq!(sniff_video(b"%PDF-1.4"), None);
+        assert_eq!(clean_name("../../etc/Brief.PDF").as_deref(), Some("Brief.PDF"));
+        assert_eq!(clean_name("C:\\Users\\me\\a.txt").as_deref(), Some("a.txt"));
+        assert_eq!(clean_name(".hidden").as_deref(), Some("hidden"));
+        assert_eq!(clean_name("bad\u{0}name\n").as_deref(), Some("badname"));
+        assert_eq!(clean_name("  "), None);
+        assert_eq!(stored_ext(Some("Brief.PDF")), "pdf");
+        assert_eq!(stored_ext(Some("notes")), "bin");
+        assert_eq!(stored_ext(Some("x.tar.gz")), "gz");
+        assert_eq!(stored_ext(Some("x.html<script>")), "bin");
+        assert_eq!(stored_ext(Some("x.averyveryverylongext")), "bin");
+        assert_eq!(asset_kind("video/quicktime"), "video");
+        assert_eq!(asset_kind("image/png"), "image");
+        assert_eq!(asset_kind("image/vnd.adobe.photoshop"), "file");
+        assert!(is_file_name("0123456789abcdef0123456789abcdef.pdf"));
+        assert!(!is_file_name("upload-1.tmp"));
+        assert!(!is_file_name("0123456789abcdef0123456789abcdef.PDF"));
+    }
+
     use super::*;
     use crate::db::open_store;
     use base64::Engine;

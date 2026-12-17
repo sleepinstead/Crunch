@@ -24,15 +24,11 @@ enum Ingest {
 
     static func sources(from pb: NSPasteboard, preferOriginal: Bool) -> [ImageSource] {
         var files: [(Data, String)] = []
-        var others: [ImageSource] = []
-        // Files (Finder): images as images; videos and any other file as themselves.
-        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
-            for u in urls {
-                if let s = fileSource(u) {
-                    if case .file(let d, let type, _) = s { files.append((d, type)) } else { others.append(s) }
-                }
-            }
-            if !others.isEmpty { return files.map { .file($0.0, type: $0.1, sourceUrl: nil) } + others }
+        // Files (Finder): each sent from disk, images too (the library knows an image when it sees one).
+        // The icons Finder puts beside them are never pasted as pictures, even when none can be added
+        // (a folder).
+        if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL], !urls.isEmpty {
+            return urls.compactMap(fileSource)
         }
         // A bitmap (a copied image, a screenshot).
         if files.isEmpty {
@@ -125,17 +121,10 @@ enum Ingest {
         return body.removingPercentEncoding?.data(using: .utf8).map { ($0, mime) }
     }
 
-    /// A file on this Mac as something to add: an image (its bytes), or a video or other file
-    /// (uploaded from disk). Folders and unreadable files are skipped.
+    /// A file on this Mac as something to add, sent from disk (an image, a video or any other file).
+    /// Folders and packages (a .key, .pages or .app is a folder on disk) can't be kept as one file.
     static func fileSource(_ u: URL) -> ImageSource? {
-        let values = try? u.resourceValues(forKeys: [.isRegularFileKey, .isPackageKey])
-        // A package (a .key, .pages, an .app) is a folder on disk: it can't be kept as one file.
-        guard values?.isRegularFile == true else { return nil }
-        if let type = UTType(filenameExtension: u.pathExtension.lowercased()), type.conforms(to: .image),
-           (Media.byteCount(u) ?? 0) <= 100 * 1024 * 1024, let d = try? Data(contentsOf: u), NSImage(data: d) != nil {
-            return .file(d, type: type.preferredMIMEType ?? "application/octet-stream", sourceUrl: nil)
-        }
-        return .localFile(u)
+        (try? u.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true ? .localFile(u) : nil
     }
 
     static func resolve(_ s: ImageSource) async throws -> Asset {
@@ -185,11 +174,20 @@ extension AppModel {
             var failed = 0
             var reasons: [String] = []
             await withTaskGroup(of: (Int, Result<Asset, Error>).self) { group in
-                for (i, s) in sources.enumerated() {
+                // A few at a time: the library takes four uploads at once and turns away more.
+                var next = 0
+                func start() {
+                    guard next < sources.count else { return }
+                    let (i, s) = (next, sources[next])
+                    next += 1
                     group.addTask { do { return (i, .success(try await Ingest.resolve(s))) } catch { return (i, .failure(error)) } }
                 }
+                for _ in 0..<min(3, sources.count) { start() }
                 var results = Array(repeating: Result<Asset, Error>?.none, count: sources.count)
-                for await (i, r) in group { results[i] = r }
+                for await (i, r) in group {
+                    results[i] = r
+                    start()
+                }
                 for r in results {
                     switch r {
                     case .success(let a)?:

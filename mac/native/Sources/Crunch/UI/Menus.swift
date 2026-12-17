@@ -19,7 +19,7 @@ enum Menus {
         let at = Placement.world(m.world)
         return [
             MenuEntry(label: "Paste", icon: "ClipboardPaste", shortcut: "⌘V") { model.paste(at: at) },
-            MenuEntry(label: "Upload images, videos or files…", icon: "Upload") { model.chooseUpload(at: at) },
+            MenuEntry(label: "Upload files…", icon: "Upload") { model.chooseUpload(at: at) },
             MenuEntry(label: "Add from URL…", icon: "Link2") { model.urlDialog = at },
             MenuEntry(label: "Add text", icon: "sf:textformat", shortcut: model.key("addText")) { model.cmd("createText", ["wx": m.world.x, "wy": m.world.y]) },
             MenuEntry(label: "Add sticky note", icon: "sf:note.text", shortcut: model.key("addNote")) { model.cmd("addNote", ["wx": m.world.x, "wy": m.world.y]) },

@@ -64,7 +64,8 @@ enum Media {
     /// on the main thread with its `/files/thumbs/…` path and the picture.
     static func makePreview(assetId: String, file: URL, video: Bool, done: @escaping (String?, CGImage?) -> Void) {
         let key = assetId
-        if making.contains(key) { return }
+        // One try each while the app runs: a damaged video, or a type with no preview, isn't decoded again.
+        if making.contains(key) || failed.contains(key) { return }
         making.insert(key)
         Task {
             let image = video ? await poster(file) : await filePreview(file)
@@ -74,11 +75,13 @@ enum Media {
             await MainActor.run {
                 Media.making.remove(key)
                 if let path { Media.made[assetId] = path }
+                if image == nil { Media.failed.insert(key) }
                 done(path, image)
             }
         }
     }
     private static var making = Set<String>()  // main thread only
+    private static var failed = Set<String>()  // main thread only
     /// Previews made since the canvas loaded, by asset (its layers' `thumb` is only filled on reload).
     static var made: [String: String] = [:]  // main thread only
 

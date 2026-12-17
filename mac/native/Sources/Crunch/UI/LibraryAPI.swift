@@ -88,13 +88,24 @@ enum LibraryAPI {
         }
         for (k, v) in headers { req.setValue(v, forHTTPHeaderField: k) }
         req.timeoutInterval = 120
-        let (data, response) = try await URLSession.shared.data(for: req)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let (data, status) = try await busyRetry { let (d, r) = try await URLSession.shared.data(for: req); return (d, (r as? HTTPURLResponse)?.statusCode ?? 0) }
         guard (200..<300).contains(status) else {
             struct E: Decodable { let error: String }
             throw APIError(message: (try? JSONDecoder().decode(E.self, from: data).error) ?? "Request failed (\(status))")
         }
         return data
+    }
+
+    /// Sends again, after a pause, while the library says it is busy (429: too many uploads or
+    /// downloads at once, refused before any work was done).
+    private static func busyRetry(_ send: () async throws -> (Data, Int)) async throws -> (Data, Int) {
+        var attempt = 0
+        while true {
+            let (data, status) = try await send()
+            guard status == 429, attempt < 20 else { return (data, status) }
+            attempt += 1
+            try await Task.sleep(nanoseconds: UInt64(min(2.0, 0.25 * Double(attempt)) * 1_000_000_000))
+        }
     }
 
     private static func get<T: Decodable>(_ path: String, as: T.Type) async throws -> T {
@@ -152,8 +163,7 @@ enum LibraryAPI {
             req.setValue("\(Int(size.height.rounded()))", forHTTPHeaderField: "X-Height")
         }
         req.timeoutInterval = 1800
-        let (data, response) = try await URLSession.shared.upload(for: req, fromFile: file)
-        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        let (data, status) = try await busyRetry { let (d, r) = try await URLSession.shared.upload(for: req, fromFile: file); return (d, (r as? HTTPURLResponse)?.statusCode ?? 0) }
         guard (200..<300).contains(status) else {
             struct E: Decodable { let error: String }
             throw APIError(message: (try? JSONDecoder().decode(E.self, from: data).error) ?? "Upload failed (\(status))")

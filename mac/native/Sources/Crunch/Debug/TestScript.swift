@@ -151,7 +151,9 @@ enum TestScript {
         case "pastefile", "dropfile":
             let pb = NSPasteboard(name: .init("crunch-test-\(UUID().uuidString)"))
             pb.clearContents()
-            pb.writeObjects([URL(fileURLWithPath: arg) as NSURL])
+            // pastefile takes any number of paths; dropfile one and a point.
+            let paths = what == "pastefile" ? Array(args.dropFirst()) : [arg]
+            pb.writeObjects(paths.map { URL(fileURLWithPath: $0) as NSURL })
             if what == "pastefile" { model.paste(from: pb) } else {
                 _ = model.drop(pb, at: CGPoint(x: Double(args.count > 2 ? args[2] : "400") ?? 400, y: Double(args.count > 3 ? args[3] : "300") ?? 300))
             }

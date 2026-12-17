@@ -103,10 +103,10 @@ struct AddMenu: View {
     @EnvironmentObject var model: AppModel
     var body: some View {
         MenuList(entries: [
-            MenuEntry(label: "Upload images, videos or files…", icon: "Upload", shortcut: model.key("addImages")) { model.chooseUpload(at: .center) },
+            MenuEntry(label: "Upload files…", icon: "Upload", shortcut: model.key("addImages")) { model.chooseUpload(at: .center) },
             MenuEntry(label: "Add from URL…", icon: "Link2", shortcut: model.key("addFromURL")) { model.urlDialog = .center },
             MenuEntry(label: "Paste", icon: "ClipboardPaste", shortcut: "⌘V") { model.paste(at: .center) },
-        ], onClose: { model.popover = nil }, minWidth: 240)
+        ], onClose: { model.popover = nil }, minWidth: 200)
     }
 }
 

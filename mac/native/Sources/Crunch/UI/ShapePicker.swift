@@ -1,6 +1,6 @@
 import SwiftUI
 
-// The shapes picker (+ › Shape, or S): Freeform's basic shapes in a grid. A click puts one in the
+// The shapes picker (the dock's shape button, or S): Freeform's basic shapes in a grid. A click puts one in the
 // middle of the view (or where the canvas was right-clicked), selected.
 
 /// A shape's outline drawn small, for the picker, the Layers list and Recently deleted.

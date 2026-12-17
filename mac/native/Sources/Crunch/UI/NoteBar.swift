@@ -155,15 +155,7 @@ struct NoteBar: View {
         let stroke = same { $0.shape?.stroke.uppercased() ?? "" }
         let showsStroke = anyLine || notes.contains { ($0.shape?.width ?? 0) > 0 }
         return VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 2) {
-                ForEach(ShapeStyle.widths.filter { !anyLine || $0.value > 0 }, id: \.value) { w in
-                    Button { set(["width": w.value]) } label: {
-                        Text(w.name).font(.jakarta(TypeSize.caption, 600)).padding(.horizontal, 10).frame(height: Metric.icon)
-                    }
-                    .buttonStyle(ChipStyle(on: width == w.value))
-                    .accessibilityAddTraits(width == w.value ? .isSelected : [])
-                }
-            }
+            WidthControl(value: width, least: anyLine ? 0.5 : 0) { set(["width": $0]) }
             HStack(spacing: 2) {
                 ForEach(ShapeStyle.strokes, id: \.hex) { c in
                     NoteSwatch(name: c.name, on: showsStroke && stroke == c.hex, action: { set(["stroke": c.hex]) }) { hexDot(c.hex, size: 20) }
@@ -257,6 +249,54 @@ private struct NoteSwatch<Dot: View>: View {
         .accessibilityLabel(name)
         .accessibilityAddTraits(on ? .isSelected : [])
     }
+}
+
+/// An outline's width: a slider and the number, 0 (none) to 20 pt. A drag is one change, made on release.
+private struct WidthControl: View {
+    let value: Double?
+    let least: Double
+    let apply: (Double) -> Void
+    @Environment(\.tone) private var t
+    @State private var live: Double?
+    @State private var text = ""
+    @FocusState private var typing: Bool
+    private static let most = 20.0
+
+    var body: some View {
+        let shown = live ?? value ?? 0
+        HStack(spacing: 8) {
+            Text("Width").font(.jakarta(TypeSize.caption, 600)).foregroundStyle(t.text2)
+            Slider(value: Binding(get: { shown }, set: { live = ($0 * 2).rounded() / 2 }), in: least...Self.most) { editing in
+                if !editing, let v = live { apply(v); live = nil }
+            }
+            .controlSize(.small)
+            .tint(t.accent)
+            .frame(width: 150)
+            .accessibilityLabel("Outline width")
+            TextField("", text: $text)
+                .textFieldStyle(.plain)
+                .font(.jakarta(TypeSize.caption, 600, tabular: true))
+                .multilineTextAlignment(.trailing)
+                .frame(width: 30)
+                .padding(.horizontal, 6).frame(height: 24)
+                .background(RoundedRectangle(cornerRadius: 6).fill(t.surfaceSunk))
+                .focused($typing)
+                .onSubmit { commit() }
+                .onChange(of: typing) { if !$0 { commit() } }
+                .accessibilityLabel("Outline width in points")
+            Text("pt").font(.jakarta(TypeSize.caption, 500)).foregroundStyle(t.text3)
+        }
+        .onAppear { text = Self.format(shown) }
+        .onChange(of: shown) { if !typing { text = Self.format($0) } }
+    }
+
+    private func commit() {
+        guard let v = Double(text.replacingOccurrences(of: ",", with: ".")) else { text = Self.format(value ?? 0); return }
+        let clamped = min(Self.most, max(least, v))
+        text = Self.format(clamped)
+        if clamped != value { apply(clamped) }
+    }
+    private static func format(_ v: Double) -> String { v == v.rounded() ? "\(Int(v))" : String(format: "%.1f", v) }
 }
 
 /// The outline button's mark: a rounded square (a line, for lines) drawn in the outline's colour and width.

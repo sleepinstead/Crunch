@@ -143,12 +143,10 @@ struct RootView: View {
 
     private func popovers(in size: CGSize) -> some View {
         ZStack(alignment: .topLeading) {
-            // The shapes picker opens from + (the menu bar and S too).
-            if let which = model.popover, let a = anchors[which == "shapes" ? "add" : which] {
+            if let which = model.popover, let a = anchors[which] {
                 dismissLayer { model.popover = nil; FillCenter.shared.close() }
                 Group {
                     switch which {
-                    case "add": AddMenu()
                     case "shapes": ShapePicker()
                     case "background": BackgroundPopover()
                     default: ZoomMenu()

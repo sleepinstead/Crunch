@@ -18,8 +18,14 @@ struct DockView: View {
     var body: some View {
         if let active = model.active {
             HStack(spacing: 2) {
-                IconButton(icon: "Plus", on: model.popover == "add" || model.textTool, tip: "Add") { model.popover = model.popover == "add" ? nil : "add" }
-                    .anchor("add")
+                // What can be added, each a button of its own.
+                IconButton(icon: "sf:textformat", on: model.textTool, tip: "Text", tipKey: model.key("addText")) { model.cmd("textTool", ["on": !model.textTool]) }
+                IconButton(icon: "sf:note.text", tip: "Sticky note", tipKey: model.key("addNote")) { model.cmd("addNote") }
+                IconButton(icon: "sf:square.on.circle", on: model.popover == "shapes", tip: "Shape", tipKey: model.key("addShape")) {
+                    if model.popover == "shapes" { model.popover = nil } else { model.openShapes() }
+                }
+                .anchor("shapes")
+                Rectangle().fill(t.border).frame(width: 1, height: 18).padding(.horizontal, 3)
                 bgButton(active)
                 zoomButton
                 IconButton(icon: "Archive", on: model.panel == "trash", tip: "Recently deleted") { model.toggle(panel: "trash") }.anchor("open:trash")
@@ -90,18 +96,6 @@ struct BackgroundPopover: View {
     }
 }
 
-/// What + adds.
-struct AddMenu: View {
-    @EnvironmentObject var model: AppModel
-    var body: some View {
-        MenuList(entries: [
-            MenuEntry(label: "Text", icon: "sf:textformat", shortcut: model.key("addText")) { model.cmd("textTool", ["on": true]) },
-            MenuEntry(label: "Sticky note", icon: "sf:note.text", shortcut: model.key("addNote")) { model.cmd("addNote") },
-            MenuEntry(label: "Shape", icon: "sf:square.on.circle", shortcut: model.key("addShape")) { model.openShapes() },
-        ], onClose: { model.popover = nil }, minWidth: 180)
-    }
-}
-
 /// The zoom menu.
 struct ZoomMenu: View {
     @EnvironmentObject var model: AppModel
@@ -126,6 +120,8 @@ struct PressArea: NSViewRepresentable {
     var onClick: (_ count: Int, _ modifiers: NSEvent.ModifierFlags) -> Void
     var onDrag: ((CGPoint) -> Void)?
     var onDragEnd: (() -> Void)?
+    /// A drag began here (where the mouse went down), with the keys held.
+    var onDragBegin: ((CGPoint, NSEvent.ModifierFlags) -> Void)?
     var onMenu: ((CGPoint) -> Void)?
     /// The pointer entered or left, with the area's frame in the root space (for tooltips).
     var onHover: ((Bool, CGRect) -> Void)?
@@ -167,6 +163,7 @@ struct PressArea: NSViewRepresentable {
             guard let start, let onDrag = area?.onDrag else { return }
             let p = convert(e.locationInWindow, from: nil)
             if !dragging, hypot(p.x - start.x, p.y - start.y) < 4 { return }
+            if !dragging { area?.onDragBegin?(start, e.modifierFlags) }
             dragging = true
             onDrag(p)
         }

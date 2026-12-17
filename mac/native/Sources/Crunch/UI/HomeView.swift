@@ -13,6 +13,24 @@ struct HomeView: View {
 
     private var ground: Color { t.dark ? .hex(0x191919) : .hex(0xF7F7F6) }
     private static let margin: CGFloat = 32
+    /// Each card's frame on the page, for drag-to-select.
+    @State private var frames: [String: CGRect] = [:]
+    @State private var box: CGRect?
+    @State private var boxStart: CGPoint?
+    @State private var boxBase: Set<String> = []
+
+    private func frameOf(_ id: String) -> some View {
+        GeometryReader { g in Color.clear.preference(key: CardFrames.self, value: [id: g.frame(in: .named("homeGrid"))]) }
+    }
+
+    private func pickBox(to p: CGPoint) {
+        guard let s = boxStart else { return }
+        let r = CGRect(x: min(s.x, p.x), y: min(s.y, p.y), width: abs(p.x - s.x), height: abs(p.y - s.y))
+        box = r
+        let hit = Set(model.homeCanvases.map(\.id).filter { frames[$0]?.intersects(r) == true })
+        let next = boxBase.union(hit)
+        if next != model.homeSelection { model.homeSelection = next }
+    }
 
     var body: some View {
         // Filtered and sorted once per update, not once per use.
@@ -26,7 +44,7 @@ struct HomeView: View {
                         if model.homeLayout == "list" {
                             LazyVStack(spacing: 4) {
                                 ListHeader()
-                                ForEach(canvases) { p in CanvasRow(project: p, model: model, picked: model.homeSelection.contains(p.id), renaming: model.renameId == p.id, image: previews.images[p.id]).equatable() }
+                                ForEach(canvases) { p in CanvasRow(project: p, model: model, picked: model.homeSelection.contains(p.id), renaming: model.renameId == p.id, image: previews.images[p.id]).equatable().background(frameOf(p.id)) }
                             }
                         } else {
                             LazyVGrid(columns: [GridItem(.adaptive(minimum: 210), spacing: 24, alignment: .top)], alignment: .leading, spacing: 24) {
@@ -34,14 +52,32 @@ struct HomeView: View {
                                     CanvasCard(project: p, model: model, picked: model.homeSelection.contains(p.id), renaming: model.renameId == p.id,
                                                menuOpen: model.menu?.kind == "card" && model.menu?.projectId == p.id, image: previews.images[p.id],
                                                dropHere: model.homeDropTarget == p.id).equatable()
+                                        .background(frameOf(p.id))
                                 }
                             }
                         }
                     }
                     .padding(.horizontal, Self.margin).padding(.top, 84).padding(.bottom, model.homeSelection.isEmpty ? 56 : 110)
                     .frame(maxWidth: .infinity, minHeight: size.height, alignment: .topLeading)
-                    // A click between the cards finishes renaming and lets go of the picked ones.
-                    .background(PressArea(onClick: { _, _ in model.window?.makeFirstResponder(nil); model.homeSelection = [] }))
+                    .coordinateSpace(name: "homeGrid")
+                    .onPreferenceChange(CardFrames.self) { frames = $0 }
+                    // A click between the cards finishes renaming and lets go of the picked ones; a drag
+                    // from there draws a box and picks the canvases it touches (⌘ or ⇧ adds to them).
+                    .background(PressArea(onClick: { _, _ in model.window?.makeFirstResponder(nil); model.homeSelection = [] },
+                                          onDrag: { p in pickBox(to: p) }, onDragEnd: { box = nil; boxStart = nil },
+                                          onDragBegin: { p, mods in
+                                              model.window?.makeFirstResponder(nil)
+                                              boxStart = p
+                                              boxBase = mods.contains(.command) || mods.contains(.shift) ? model.homeSelection : []
+                                          }))
+                    .overlay(alignment: .topLeading) {
+                        if let box {
+                            RoundedRectangle(cornerRadius: 3).fill(t.accent.opacity(0.08))
+                                .overlay(RoundedRectangle(cornerRadius: 3).strokeBorder(t.accent.opacity(0.6), lineWidth: 1))
+                                .frame(width: box.width, height: box.height).offset(x: box.minX, y: box.minY)
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .overlay(alignment: .top) {
                         if canvases.isEmpty && !model.homeQuery.isEmpty {
                             Text("No canvases match").font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text3).padding(.top, 140)
@@ -105,12 +141,12 @@ private struct FilterRow: View {
                     Tab(label: label, on: model.homeSort == id || (id == "recent" && model.homeSort == "oldest")) { withAnimation(.easeOut(duration: 0.2)) { model.homeSort = id } }
                 }
             }
-            .padding(3).background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.surfaceSunk))
+            .padding(3).background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07)))
             HStack(spacing: 2) {
                 ViewButton(icon: "LayoutGrid", label: "Grid", on: model.homeLayout == "grid") { model.homeLayout = "grid" }
                 ViewButton(icon: "List", label: "List", on: model.homeLayout == "list") { model.homeLayout = "list" }
             }
-            .padding(3).background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.surfaceSunk))
+            .padding(3).background(RoundedRectangle(cornerRadius: Metric.Radius.group).fill(t.dark ? Color.white.opacity(0.09) : Color.black.opacity(0.07)))
             Rectangle().fill(t.border).frame(width: 1, height: 20).padding(.horizontal, 4)
             Button { model.importBackup() } label: { Label { Text("Import") } icon: { Icon("Download", size: 14) } }
                 .labelStyle(TightLabel()).buttonStyle(BtnStyle(kind: .secondary))
@@ -129,7 +165,7 @@ private struct FilterRow: View {
                 Text(label).font(.jakarta(TypeSize.caption, 600))
                     .foregroundStyle(on || hover ? t.text : t.text2)
                     .padding(.horizontal, 10).frame(height: 26)
-                    .background(Group { if on { RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(t.surface).elevation(.raised, t, radius: Metric.Radius.inner) } })
+                    .background(Group { if on { RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(t.dark ? Color.white.opacity(0.16) : Color.white).shadow(color: .black.opacity(t.dark ? 0.25 : 0.08), radius: 0.5, y: 0.5) } })
                     .contentShape(Rectangle())
             }
             .buttonStyle(Plain(radius: Metric.Radius.inner))
@@ -146,7 +182,7 @@ private struct FilterRow: View {
             Button(action: action) {
                 Icon(icon, size: 15).foregroundStyle(on || hover ? t.text : t.text3)
                     .frame(width: 30, height: 26)
-                    .background(Group { if on { RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(t.surface).elevation(.raised, t, radius: Metric.Radius.inner) } })
+                    .background(Group { if on { RoundedRectangle(cornerRadius: Metric.Radius.inner).fill(t.dark ? Color.white.opacity(0.16) : Color.white).shadow(color: .black.opacity(t.dark ? 0.25 : 0.08), radius: 0.5, y: 0.5) } })
                     .contentShape(Rectangle())
             }
             .buttonStyle(Plain(radius: Metric.Radius.sm))
@@ -634,4 +670,10 @@ private struct SelectionBar: View {
             .onHover { hover = $0 }
         }
     }
+}
+
+/// Where each canvas card sits on the home page.
+private struct CardFrames: PreferenceKey {
+    static var defaultValue: [String: CGRect] = [:]
+    static func reduce(value: inout [String: CGRect], nextValue: () -> [String: CGRect]) { value.merge(nextValue()) { $1 } }
 }

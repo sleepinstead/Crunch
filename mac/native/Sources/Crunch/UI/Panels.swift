@@ -168,7 +168,7 @@ struct TrashPanel: View {
                             }.foregroundStyle(t.text3).padding(.top, 40).frame(maxWidth: .infinity)
                         } else if let items {
                             if items.isEmpty {
-                                Text("Nothing here. Deleted images, text, notes and shapes will show up in this list.").foregroundStyle(t.text3)
+                                Text("Nothing here. Deleted images, videos, files, text, notes and shapes will show up in this list.").foregroundStyle(t.text3)
                                     .multilineTextAlignment(.center).padding(.top, 40).frame(maxWidth: .infinity)
                             } else {
                                 LazyVGrid(columns: [GridItem(.flexible(), spacing: 12), GridItem(.flexible(), spacing: 12)], spacing: 16) {
@@ -334,6 +334,25 @@ private struct TrashCard: View {
                     }
                     .padding(14).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
                     .background(RoundedRectangle(cornerRadius: Metric.Radius.icon).fill(item.note.map { .hex($0.hex) } ?? t.surface)).padding(1)
+                } else if item.kind == "video" || item.kind == "file" {
+                    // A video's poster (with a play mark) or a file's preview, and its name.
+                    VStack(spacing: 8) {
+                        ZStack {
+                            if let image {
+                                Image(decorative: image, scale: 2).resizable().scaledToFit()
+                            } else {
+                                Icon(item.kind == "video" ? "sf:play.rectangle" : "sf:doc", size: 30).foregroundStyle(t.text3)
+                            }
+                            if item.kind == "video", image != nil {
+                                Image(systemName: "play.fill").font(.system(size: 12, weight: .bold)).foregroundStyle(.white)
+                                    .frame(width: 28, height: 28).background(Circle().fill(Color.black.opacity(0.45)))
+                            }
+                        }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Text(item.fileName ?? (item.kind == "video" ? "Video" : "File")).font(.jakarta(TypeSize.caption, 600)).foregroundStyle(t.text)
+                            .lineLimit(1).truncationMode(.middle)
+                    }
+                    .padding(10)
                 } else if let image {
                     Image(decorative: image, scale: 2).resizable().scaledToFit()
                 } else if missing {
@@ -388,8 +407,10 @@ private struct TrashCard: View {
         .onHover { hover = $0 }
         .onAppear {
             guard item.kind != "text" else { return }
-            ImageStore.shared.load(item.src, size: 512, animated: false, wanted: { true }) { pic in
-                if let pic { image = pic.still } else { missing = true }
+            let media = item.kind == "video" || item.kind == "file"
+            guard let src = media ? item.thumb : item.src else { return }
+            ImageStore.shared.load(src, size: 512, animated: false, wanted: { true }) { pic in
+                if let pic { image = pic.still } else if !media { missing = true }
             }
         }
     }

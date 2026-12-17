@@ -33,6 +33,13 @@ struct Asset: Decodable {
     let width: Double
     let height: Double
     let sourceUrl: String?
+    /// image | video | file (missing from an older library: an image).
+    var kind: String? = nil
+    var name: String? = nil
+    var bytes: Double? = nil
+    var mime: String? = nil
+    /// A video's or file's preview, once one is saved.
+    var thumb: String? = nil
 }
 
 struct TrashItem: Decodable, Identifiable, Equatable {
@@ -50,6 +57,9 @@ struct TrashItem: Decodable, Identifiable, Equatable {
     let width: Double
     let height: Double
     let sourceUrl: String?
+    var thumb: String? = nil
+    var fileName: String? = nil
+    var fileBytes: Double? = nil
 }
 
 struct LibraryStats: Decodable { let images: Int; let bytes: Double; let projects: Int }
@@ -130,6 +140,33 @@ enum LibraryAPI {
         if let sourceUrl { headers["X-Source-Url"] = sourceUrl.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))) }
         return try JSONDecoder().decode(Asset.self, from: try await request("POST", "api/assets/upload", body: data, contentType: type, headers: headers))
     }
+    /// A video or any other file (or an image), streamed from disk: at most 2 GB.
+    static func uploadFile(_ file: URL, name: String, size: CGSize?) async throws -> Asset {
+        var req = URLRequest(url: origin.appendingPathComponent("api/assets/file"))
+        req.httpMethod = "POST"
+        req.setValue("1", forHTTPHeaderField: "X-Crunch")
+        req.setValue("application/octet-stream", forHTTPHeaderField: "Content-Type")
+        req.setValue(name.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(.init(charactersIn: "-._~"))), forHTTPHeaderField: "X-File-Name")
+        if let size, size.width >= 1, size.height >= 1 {
+            req.setValue("\(Int(size.width.rounded()))", forHTTPHeaderField: "X-Width")
+            req.setValue("\(Int(size.height.rounded()))", forHTTPHeaderField: "X-Height")
+        }
+        req.timeoutInterval = 1800
+        let (data, response) = try await URLSession.shared.upload(for: req, fromFile: file)
+        let status = (response as? HTTPURLResponse)?.statusCode ?? 0
+        guard (200..<300).contains(status) else {
+            struct E: Decodable { let error: String }
+            throw APIError(message: (try? JSONDecoder().decode(E.self, from: data).error) ?? "Upload failed (\(status))")
+        }
+        return try JSONDecoder().decode(Asset.self, from: data)
+    }
+
+    /// Save a video's or file's preview (PNG or JPEG, at most 1024 px): its `/files/thumbs/…` path.
+    static func putThumb(_ assetId: String, _ data: Data) async throws -> String {
+        struct T: Decodable { let thumb: String }
+        return try JSONDecoder().decode(T.self, from: try await request("PUT", "api/assets/\(assetId)/thumb", body: data, contentType: "image/png")).thumb
+    }
+
     static func assetFromURL(_ url: String) async throws -> Asset {
         try JSONDecoder().decode(Asset.self, from: try await request("POST", "api/assets/url", json: ["url": url]))
     }

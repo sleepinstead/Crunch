@@ -40,10 +40,10 @@ class ItemLayer: StillLayer {
     func appearance(radius: Double, shadow: Bool, dark: Bool) {}
 }
 
-/// An image: its bitmap at the resolution it is drawn, rounded corners and an optional shadow
-///.
-final class ImageItemLayer: ItemLayer {
-    private let picture = StillLayer()
+/// An image: its bitmap at the resolution it is drawn, rounded corners and an optional shadow.
+/// Videos draw the same way (their poster), with more on top (VideoItemLayer).
+class ImageItemLayer: ItemLayer {
+    let picture = StillLayer()
     private let softShadow = StillLayer()  // 0 1px 2px rgba(0,0,0,.08)
     private var loadedSize = 0
     private var requested = 0
@@ -73,7 +73,7 @@ final class ImageItemLayer: ItemLayer {
     required init?(coder: NSCoder) { fatalError() }
 
     override func update(_ new: CanvasItem) {
-        let srcChanged = new.src != item.src
+        let srcChanged = new.pictureSrc != item.pictureSrc
         super.update(new)
         picture.frame = bounds
         softShadow.frame = bounds
@@ -92,7 +92,7 @@ final class ImageItemLayer: ItemLayer {
         layoutShape()
     }
 
-    private func layoutShape() {
+    func layoutShape() {
         let radii = item.radii(usualRadius)
         if radii.allSatisfy({ $0 == radii[0] }) {
             if cornerMask != nil { picture.mask = nil; cornerMask = nil }
@@ -124,6 +124,7 @@ final class ImageItemLayer: ItemLayer {
     }
 
     private var mayAnimate: Bool {
+        guard item.isImage else { return false }
         let s = item.src.lowercased()
         return s.hasSuffix(".gif") || s.hasSuffix(".webp") || s.hasSuffix(".png")
     }
@@ -140,21 +141,33 @@ final class ImageItemLayer: ItemLayer {
         let wasteful = loadedSize > want * 2
         guard loadedSize == 0 || blurry || (settled && wasteful) || animate != animatedShown else { return }
         guard requested != want || animate != animatedShown else { return }
-        requested = want
         // Always from the original: previews stored by Crunch 1.x can be blank, and ImageIO
-        // reads the original at the size needed anyway.
-        let src = item.src
+        // reads the original at the size needed anyway. (A video draws its poster.)
+        let src = item.isImage ? item.src : (item.pictureSrc.isEmpty ? Media.made[item.assetId] ?? "" : item.pictureSrc)
+        if src.isEmpty { return noPicture() }
+        requested = want
         let size = want
-        let wantedSrc = item.src
+        let wantedSrc = item.pictureSrc
         ImageStore.shared.load(src, size: size, animated: animate, priority: loadedSize == 0 ? .high : .normal,
-                               wanted: { [weak self] in self?.superlayer != nil && self?.requested == size && self?.item.src == wantedSrc }) { [weak self] pic in
-            guard let self, self.requested == size, self.item.src == wantedSrc else { return }
+                               wanted: { [weak self] in self?.superlayer != nil && self?.requested == size && self?.item.pictureSrc == wantedSrc }) { [weak self] pic in
+            guard let self, self.requested == size, self.item.pictureSrc == wantedSrc else { return }
             guard let pic else {
                 if self.loadedSize == 0 { self.loadedSize = -1 }  // unreadable: keep the grey box
                 return
             }
             self.show(pic, size: size, animate: animate)
         }
+    }
+
+    /// There is no picture to load yet (a video whose poster isn't made).
+    func noPicture() {}
+
+    /// A picture made here (a video's poster, just made): shown until the library's is loaded.
+    func showMade(_ image: CGImage) {
+        picture.contents = image
+        picture.backgroundColor = nil
+        loadedSize = 1
+        requested = 1
     }
 
     private func show(_ pic: ImageStore.Picture, size: Int, animate: Bool) {

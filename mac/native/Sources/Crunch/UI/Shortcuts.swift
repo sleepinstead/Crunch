@@ -168,7 +168,7 @@ struct ShortcutCommand: Identifiable, Hashable {
         .init("Crunch", "checkUpdates", "Check for Updates…", "See whether a newer Crunch is out."),
 
         .init("File", "newBoard", "New Canvas…", "Make a new canvas.", "c:n"),
-        .init("File", "addImages", "Add Images…", "Choose images on this Mac.", "c:o"),
+        .init("File", "addImages", "Add Files…", "Choose images, videos or files on this Mac.", "c:o"),
         .init("File", "addFromURL", "Add Image from URL…", "Add an image from a web address.", "cs:u"),
         .init("File", "exportCanvas", "Export Canvas…", "Save the open canvas as a .crunch file.", "cs:e"),
         .init("File", "exportImage", "Export as PNG…", "Save a picture of the selection, or of the whole canvas."),

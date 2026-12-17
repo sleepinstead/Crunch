@@ -34,9 +34,9 @@ final class CanvasPreviews: ObservableObject {
                 // Decoding is the slow part: off the main thread.
                 let pictures = await Task.detached(priority: .utility) { () -> [String: CGImage] in
                     var out: [String: CGImage] = [:]
-                    for it in shown where !it.isText && out[it.src] == nil {
+                    for it in shown where !it.pictureSrc.isEmpty && out[it.pictureSrc] == nil {
                         if Task.isCancelled { break }
-                        out[it.src] = ImageStore.shared.still(it.src, size: ImageStore.bucket(for: max(it.w, it.h) * fit.zoom * 2))
+                        out[it.pictureSrc] = ImageStore.shared.still(it.pictureSrc, size: ImageStore.bucket(for: max(it.w, it.h) * fit.zoom * 2))
                     }
                     return out
                 }.value
@@ -102,6 +102,15 @@ final class CanvasPreviews: ObservableObject {
                 NoteItemLayer.draw(it, in: ctx)
             } else if it.isText {
                 TextItemLayer.draw(it, dark: dark, in: ctx)
+            } else if it.isFile {
+                let k = fit.zoom * pixels
+                ctx.setShadow(offset: CGSize(width: 0, height: -3 * k), blur: 12 * k, color: CGColor(gray: 0, alpha: 0.12))
+                ctx.addPath(CGPath(roundedRect: box, cornerWidth: it.radii(0)[0], cornerHeight: it.radii(0)[0], transform: nil))
+                ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+                ctx.fillPath()
+                ctx.setShadow(offset: .zero, blur: 0, color: nil)
+                ctx.scaleBy(x: it.w / FileCard.size.width, y: it.h / FileCard.size.height)
+                FileCard.draw(it, preview: pictures[it.pictureSrc], in: ctx)
             } else {
                 let shape = CGPath.rounded(box, it.radii(radius))
                 if it.shadow ?? shadow {
@@ -115,17 +124,33 @@ final class CanvasPreviews: ObservableObject {
                 }
                 ctx.addPath(shape)
                 ctx.clip()
-                if let img = pictures[it.src] {
-                    ctx.translateBy(x: 0, y: it.h)
-                    ctx.scaleBy(x: 1, y: -1)
-                    ctx.draw(img, in: box)
+                if let img = pictures[it.pictureSrc] {
+                    FileCard.drawFitted(img, in: box, ctx: ctx, fill: true)
                 } else {
-                    ctx.setFillColor(CGColor(gray: 0.5, alpha: 0.12))
+                    ctx.setFillColor(CGColor(gray: 0.5, alpha: it.isVideo ? 0.35 : 0.12))
                     ctx.fill(box)
                 }
+                if it.isVideo { Self.playMark(in: box, ctx: ctx) }
             }
             ctx.endTransparencyLayer()
             ctx.restoreGState()
         }
+    }
+
+    /// A video's play mark, as the canvas draws it: a dark round badge with a triangle (y down).
+    static func playMark(in box: CGRect, ctx: CGContext) {
+        let s = min(56, max(20, min(box.width, box.height) * 0.2))
+        let c = CGPoint(x: box.midX, y: box.midY)
+        ctx.saveGState()
+        ctx.setFillColor(CGColor(gray: 0, alpha: 0.45))
+        ctx.fillEllipse(in: CGRect(x: c.x - s / 2, y: c.y - s / 2, width: s, height: s))
+        let t = s * 0.36
+        ctx.move(to: CGPoint(x: c.x - t * 0.38, y: c.y - t / 2))
+        ctx.addLine(to: CGPoint(x: c.x + t * 0.62, y: c.y))
+        ctx.addLine(to: CGPoint(x: c.x - t * 0.38, y: c.y + t / 2))
+        ctx.closePath()
+        ctx.setFillColor(CGColor(gray: 1, alpha: 1))
+        ctx.fillPath()
+        ctx.restoreGState()
     }
 }

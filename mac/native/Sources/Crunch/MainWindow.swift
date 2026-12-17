@@ -1,4 +1,5 @@
 import AppKit
+import Quartz
 import SwiftUI
 
 /// The window: the canvas, with the interface (SwiftUI) over it. Clicks, scrolls, pinches and
@@ -132,6 +133,17 @@ private final class RegionSink {
 /// the window itself) hands it to the root view, which takes Undo, Copy, Paste, Select All and Delete for the canvas.
 final class CrunchWindow: NSWindow {
     weak var fallbackResponder: NSResponder?
+
+    // Quick Look (videos and files) is controlled from the window.
+    override func acceptsPreviewPanelControl(_ panel: QLPreviewPanel!) -> Bool { true }
+    override func beginPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = QuickLook.shared
+        panel.delegate = QuickLook.shared
+    }
+    override func endPreviewPanelControl(_ panel: QLPreviewPanel!) {
+        panel.dataSource = nil
+        panel.delegate = nil
+    }
 
     override func makeFirstResponder(_ responder: NSResponder?) -> Bool {
         // Fields that end editing hand the keyboard to the window (or to nothing): the board.

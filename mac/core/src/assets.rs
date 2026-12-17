@@ -1,5 +1,5 @@
-//! Content-addressed image storage: files are named by
-//! their SHA-256, stored once, and removed images are kept aside in backups/images for 14 days.
+//! Content-addressed storage for images, videos and other files: files are named by their
+//! SHA-256, stored once, and removed files are kept aside in backups/images for 14 days.
 
 use crate::db::{tx, Paths};
 use crate::error::{is_disk_full, HttpError, Result};
@@ -25,6 +25,8 @@ pub struct AssetRow {
     pub bytes: i64,
     pub source_url: Option<String>,
     pub created_at: i64,
+    /// The file's own name, for videos and other files (images have none).
+    pub name: Option<String>,
 }
 
 impl AssetRow {
@@ -39,6 +41,7 @@ impl AssetRow {
             bytes: r.get("bytes")?,
             source_url: r.get("source_url")?,
             created_at: r.get("created_at")?,
+            name: r.get("name")?,
         })
     }
 
@@ -49,6 +52,9 @@ impl AssetRow {
             "width": self.width,
             "height": self.height,
             "mime": self.mime,
+            "kind": asset_kind(&self.mime),
+            "name": self.name,
+            "bytes": self.bytes,
             "sourceUrl": self.source_url,
         })
     }
@@ -73,15 +79,95 @@ const TYPES: &[(&str, &str, &str)] = &[
     ("jxl", "jxl", "image/jxl"),
 ];
 
+/// Video types Crunch plays: (extension, MIME type).
+const VIDEO_TYPES: &[(&str, &str)] = &[("mp4", "video/mp4"), ("mov", "video/quicktime"), ("m4v", "video/x-m4v")];
+
+/// MIME types of common files, so they are labelled right (anything else is application/octet-stream).
+const FILE_TYPES: &[(&str, &str)] = &[
+    ("pdf", "application/pdf"),
+    ("zip", "application/zip"),
+    ("txt", "text/plain"),
+    ("md", "text/markdown"),
+    ("csv", "text/csv"),
+    ("json", "application/json"),
+    ("rtf", "application/rtf"),
+    ("doc", "application/msword"),
+    ("docx", "application/vnd.openxmlformats-officedocument.wordprocessingml.document"),
+    ("xls", "application/vnd.ms-excel"),
+    ("xlsx", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+    ("ppt", "application/vnd.ms-powerpoint"),
+    ("pptx", "application/vnd.openxmlformats-officedocument.presentationml.presentation"),
+    ("pages", "application/vnd.apple.pages"),
+    ("numbers", "application/vnd.apple.numbers"),
+    ("key", "application/vnd.apple.keynote"),
+    ("mp3", "audio/mpeg"),
+    ("m4a", "audio/mp4"),
+    ("wav", "audio/wav"),
+    ("psd", "image/vnd.adobe.photoshop"),
+    ("ai", "application/illustrator"),
+    ("sketch", "application/x-sketch"),
+    ("fig", "application/x-figma"),
+];
+
 /// MIME type for a stored file's extension.
 pub fn mime_for_ext(ext: &str) -> Option<&'static str> {
-    TYPES.iter().find(|t| t.1 == ext).map(|t| t.2)
+    TYPES.iter().find(|t| t.1 == ext).map(|t| t.2).or_else(|| VIDEO_TYPES.iter().chain(FILE_TYPES).find(|t| t.0 == ext).map(|t| t.1))
 }
 
-static FILE_NAME: LazyLock<Regex> =
-    LazyLock::new(|| Regex::new(r"^[0-9a-f]{32}\.(jpg|png|gif|webp|svg|avif|bmp|ico|tiff|heic|jxl)$").unwrap());
+/// Whether a MIME type is one of the images Crunch draws.
+pub fn is_image_mime(mime: &str) -> bool {
+    TYPES.iter().any(|t| t.2 == mime)
+}
 
-/// Stored file names: 32 hex characters of the content hash and a known extension.
+/// What a stored file is, by its MIME type: "image", "video" or "file". Images are only those
+/// Crunch draws (a Photoshop file is a file).
+pub fn asset_kind(mime: &str) -> &'static str {
+    if TYPES.iter().any(|t| t.2 == mime) {
+        "image"
+    } else if VIDEO_TYPES.iter().any(|t| t.1 == mime) {
+        "video"
+    } else {
+        "file"
+    }
+}
+
+/// The video type of a file that starts with `head`, by its MP4/QuickTime `ftyp` brand: its
+/// extension and MIME type. Audio-only brands (M4A, M4B) are not videos.
+pub fn sniff_video(head: &[u8]) -> Option<(&'static str, &'static str)> {
+    if head.len() < 12 || &head[4..8] != b"ftyp" {
+        return None;
+    }
+    let brand = &head[8..12];
+    match brand {
+        b"qt  " => Some(("mov", "video/quicktime")),
+        b"M4V " | b"M4VH" | b"M4VP" => Some(("m4v", "video/x-m4v")),
+        b"M4A " | b"M4B " | b"M4P " | b"F4A " | b"F4B " => None,
+        // Still images in the same container (HEIC, AVIF) are sniffed as images before this.
+        b"heic" | b"heix" | b"mif1" | b"msf1" | b"avif" | b"avis" => None,
+        _ => Some(("mp4", "video/mp4")),
+    }
+}
+
+/// A file's own name, safe to keep and show: the last part of a path, without control
+/// characters, at most 200 characters. None when nothing is left.
+pub fn clean_name(raw: &str) -> Option<String> {
+    let last = raw.rsplit(['/', '\\']).next().unwrap_or("");
+    let name: String = last.chars().filter(|c| !c.is_control()).take(200).collect();
+    let name = name.trim().trim_start_matches('.').trim().to_string();
+    (!name.is_empty()).then_some(name)
+}
+
+/// The extension a file is stored under: its own, lower-cased (letters and digits, at most 10),
+/// or "bin".
+pub fn stored_ext(name: Option<&str>) -> String {
+    name.and_then(|n| n.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase()))
+        .filter(|e| (1..=10).contains(&e.len()) && e.bytes().all(|b| b.is_ascii_alphanumeric()))
+        .unwrap_or_else(|| "bin".into())
+}
+
+static FILE_NAME: LazyLock<Regex> = LazyLock::new(|| Regex::new(r"^[0-9a-f]{32}\.[a-z0-9]{1,10}$").unwrap());
+
+/// Stored file names: 32 hex characters of the content hash and a short lower-case extension.
 pub fn is_file_name(f: &str) -> bool {
     FILE_NAME.is_match(f)
 }
@@ -349,6 +435,7 @@ pub fn store_asset(conn: &Connection, paths: &Paths, buf: &[u8], source_url: Opt
         bytes: buf.len() as i64,
         source_url,
         created_at: now_ms(),
+        name: None,
     };
     conn.execute(
         "INSERT INTO assets (id, hash, file, mime, width, height, bytes, source_url, created_at)
@@ -356,6 +443,166 @@ pub fn store_asset(conn: &Connection, paths: &Paths, buf: &[u8], source_url: Opt
         params![row.id, row.hash, row.file, row.mime, row.width, row.height, row.bytes, row.source_url, row.created_at],
     )?;
     Ok(row)
+}
+
+/// The largest video or file Crunch keeps.
+pub const MAX_FILE: u64 = 2 * 1024 * 1024 * 1024;
+
+/// What a video or other file is stored as.
+#[derive(Debug, Clone)]
+pub struct BlobMeta {
+    pub ext: String,
+    pub mime: String,
+    pub name: Option<String>,
+    pub width: i64,
+    pub height: i64,
+}
+
+/// A temporary file in the library's images folder, for an upload on its way in (removed with the
+/// other `.tmp` files at start-up if the app stops halfway).
+pub fn temp_upload(paths: &Paths) -> Result<PathBuf> {
+    fs::create_dir_all(&paths.images_dir)?;
+    Ok(paths.images_dir.join(format!("upload-{}.tmp", uuid())))
+}
+
+/// Copy `src` to `dst`, hashing it on the way, up to `limit` bytes: (SHA-256 hex, length).
+pub fn copy_hashing(src: &mut dyn std::io::Read, dst: &Path, limit: u64) -> Result<(String, u64)> {
+    let mut out = fs::File::create(dst)?;
+    let mut hasher = Sha256::new();
+    let mut total: u64 = 0;
+    let mut chunk = vec![0u8; 1024 * 1024];
+    loop {
+        let n = src.read(&mut chunk)?;
+        if n == 0 {
+            break;
+        }
+        total += n as u64;
+        if total > limit {
+            drop(out);
+            let _ = fs::remove_file(dst);
+            return Err(HttpError::new(413, "That file is larger than 2 GB."));
+        }
+        hasher.update(&chunk[..n]);
+        if let Err(e) = out.write_all(&chunk[..n]) {
+            drop(out);
+            let _ = fs::remove_file(dst);
+            if is_disk_full(&e) {
+                return Err(HttpError::new(507, "The disk is full, so the file wasn’t saved."));
+            }
+            return Err(e.into());
+        }
+    }
+    out.sync_all()?;
+    Ok((hex(&hasher.finalize()), total))
+}
+
+pub fn hex(digest: &[u8]) -> String {
+    digest.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// Keep a video or file already written to `tmp` (with its SHA-256 `hash`): moved into place and
+/// recorded, or, when the same bytes are already kept, `tmp` is dropped and that row returned.
+pub fn store_blob(
+    conn: &Connection,
+    paths: &Paths,
+    tmp: &Path,
+    hash: &str,
+    bytes: u64,
+    meta: BlobMeta,
+    source_url: Option<String>,
+) -> Result<AssetRow> {
+    if bytes == 0 {
+        let _ = fs::remove_file(tmp);
+        return Err(HttpError::new(400, "That file is empty."));
+    }
+    let existing = conn.prepare_cached("SELECT * FROM assets WHERE hash = ?")?.query_row([hash], AssetRow::from_row).optional()?;
+    if let Some(mut existing) = existing {
+        // Self-heal a file that went missing or was cut short; otherwise the copy isn't needed.
+        let healed = image_path(paths, &existing.file).filter(|p| fs::metadata(p).map(|m| m.len()).ok() != Some(bytes));
+        match healed {
+            Some(p) => fs::rename(tmp, p)?,
+            None => {
+                let _ = fs::remove_file(tmp);
+            }
+        }
+        conn.execute("DELETE FROM pending_file_deletes WHERE file = ?", [&existing.file])?;
+        if existing.name.is_none() && meta.name.is_some() {
+            conn.execute("UPDATE assets SET name = ? WHERE id = ?", params![meta.name, existing.id])?;
+            existing.name = meta.name;
+        }
+        return Ok(existing);
+    }
+    let file = format!("{}.{}", &hash[..32], meta.ext);
+    if !is_file_name(&file) {
+        let _ = fs::remove_file(tmp);
+        return Err(HttpError::new(400, "That file’s type can’t be kept."));
+    }
+    fs::rename(tmp, paths.images_dir.join(&file))?;
+    conn.execute("DELETE FROM pending_file_deletes WHERE file = ?", [&file])?;
+    let row = AssetRow {
+        id: uuid(),
+        hash: hash.to_string(),
+        file,
+        mime: meta.mime,
+        width: meta.width.clamp(0, MAX_SIDE as i64),
+        height: meta.height.clamp(0, MAX_SIDE as i64),
+        bytes: bytes as i64,
+        source_url,
+        created_at: now_ms(),
+        name: meta.name,
+    };
+    conn.execute(
+        "INSERT INTO assets (id, hash, file, mime, width, height, bytes, source_url, created_at, name)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        params![row.id, row.hash, row.file, row.mime, row.width, row.height, row.bytes, row.source_url, row.created_at, row.name],
+    )?;
+    Ok(row)
+}
+
+/// What an upload kept in `tmp` is: an image (stored as one, through `store_asset`), a video or
+/// another file. `name` is the file's own name, `size` the video's size the app measured.
+pub fn store_upload(
+    conn: &Connection,
+    paths: &Paths,
+    tmp: &Path,
+    hash: &str,
+    bytes: u64,
+    name: Option<String>,
+    size: Option<(i64, i64)>,
+) -> Result<AssetRow> {
+    let mut head = vec![0u8; 64 * 1024];
+    let n = {
+        use std::io::Read;
+        let mut f = fs::File::open(tmp)?;
+        let mut got = 0;
+        while got < head.len() {
+            let k = f.read(&mut head[got..])?;
+            if k == 0 {
+                break;
+            }
+            got += k;
+        }
+        got
+    };
+    head.truncate(n);
+    // Images Crunch draws go the usual way (up to 100 MB).
+    if bytes <= 100 * 1024 * 1024 && sniff(&head).is_some() {
+        if let Ok(buf) = fs::read(tmp) {
+            if detect(&buf).is_ok() {
+                let _ = fs::remove_file(tmp);
+                return store_asset(conn, paths, &buf, None);
+            }
+        }
+    }
+    let meta = if let Some((ext, mime)) = sniff_video(&head) {
+        let (w, h) = size.filter(|(w, h)| *w > 0 && *h > 0).unwrap_or((1280, 720));
+        BlobMeta { ext: ext.into(), mime: mime.into(), name, width: w, height: h }
+    } else {
+        let ext = stored_ext(name.as_deref());
+        let mime = FILE_TYPES.iter().find(|t| t.0 == ext).map(|t| t.1).unwrap_or("application/octet-stream");
+        BlobMeta { ext, mime: mime.into(), name, width: 0, height: 0 }
+    };
+    store_blob(conn, paths, tmp, hash, bytes, meta, None)
 }
 
 /// Removed image files are kept this long, so a database snapshot from that time still has its images.

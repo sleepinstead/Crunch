@@ -203,7 +203,7 @@ private struct ListHeader: View {
             column("Name", on: model.homeSort == "name", arrow: nil) { model.homeSort = "name" }
                 .padding(.leading, 58)
             Spacer(minLength: 12)
-            Text("Images").frame(width: Self.images, alignment: .trailing).foregroundStyle(t.text3)
+            Text("Items").frame(width: Self.images, alignment: .trailing).foregroundStyle(t.text3)
             column("Last used", on: model.homeSort == "recent" || model.homeSort == "oldest", arrow: model.homeSort == "oldest" ? "ArrowUp" : "ArrowDown") {
                 model.homeSort = model.homeSort == "recent" ? "oldest" : "recent"
             }

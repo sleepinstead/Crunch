@@ -512,6 +512,9 @@ extension CanvasView {
             return
         }
         if it.isLine { return }
+        // A video plays full size, with sound (Quick Look); a file opens in its app.
+        if it.isVideo { Media.quickLook([it]); return }
+        if it.isFile { Media.open(it); return }
         if it.isText { startEdit(it.id) } else { fit(it.bounds, maxZoom: max(1, it.naturalW / it.w)) }
     }
 

@@ -9,6 +9,7 @@ func layerName(_ it: CanvasItem) -> String {
     if it.isNote, it.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false { return "Sticky note" }
     if let s = it.shape, it.text?.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty != false { return s.kind.name }
     if it.isText { return String((it.text?.isEmpty == false ? it.text! : "Text").components(separatedBy: "\n")[0].prefix(48)) }
+    if it.isVideo || it.isFile { return Media.displayName(it) }
     if let s = it.sourceUrl, s.hasPrefix("http"), let host = URL(string: s)?.host { return host.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression) }
     return "Image"
 }
@@ -386,8 +387,11 @@ private struct LayerThumb: View {
             case .group: Icon("Frame", size: 13).foregroundStyle(t.text2)
             case .item(let it, _):
                 if let s = it.shape { ShapeGlyph(style: s, line: 1.2).padding(3) } else if let n = it.note { Color.hex(n.hex).overlay(Icon("sf:note.text", size: 13).foregroundStyle(Color.black.opacity(0.65))) } else if it.isText { Icon("sf:textformat", size: 13).foregroundStyle(t.text2) } else {
-                    Icon("Image", size: 13).foregroundStyle(t.text2)
+                    Icon(it.isVideo ? "sf:play.rectangle" : it.isFile ? "sf:doc" : "Image", size: 13).foregroundStyle(t.text2)
                     if let image { Image(decorative: image, scale: 2).resizable().scaledToFill() }
+                    if it.isVideo, image != nil {
+                        Image(systemName: "play.fill").font(.system(size: 7, weight: .bold)).foregroundStyle(.white).shadow(radius: 1.5)
+                    }
                 }
             }
         }
@@ -400,7 +404,7 @@ private struct LayerThumb: View {
     }
     private func load() {
         guard case .item(let it, _) = row.kind, !it.isText else { return }
-        load(it.src)
+        load(it.pictureSrc)
     }
     private func load(_ src: String?) {
         guard let src, !src.isEmpty else { return }
@@ -427,7 +431,8 @@ struct DesignTab: View {
         let ids = sel.map(\.id)
         let one = sel.count == 1 ? sel[0] : nil
         let live = Geo.boundsOf(sel) ?? .zero
-        let texts = sel.filter(\.isText), images = sel.filter { !$0.isText }
+        // Images and videos take corners and a shadow; the palette is images' only.
+        let texts = sel.filter(\.isText), images = sel.filter { $0.isImage || $0.isVideo }
         let allText = texts.count == sel.count
         let units = Set(sel.map { $0.groupId?.isEmpty == false ? $0.groupId! : $0.id }).count
         let grouped = sel.contains { $0.groupId?.isEmpty == false }
@@ -493,10 +498,10 @@ struct DesignTab: View {
                     }
                 }
             }
-            if !images.isEmpty {
+            if images.contains(where: \.isImage) {
                 section {
                     label("Palette")
-                    PaletteRow(sources: Array(Set(images.map(\.src))).sorted())
+                    PaletteRow(sources: Array(Set(images.filter(\.isImage).map(\.src))).sorted())
                 }
             }
             section {

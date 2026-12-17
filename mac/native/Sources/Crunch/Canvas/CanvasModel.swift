@@ -44,7 +44,7 @@ struct CanvasSettings: Equatable {
 struct CanvasItem: Codable, Equatable {
     var id: String
     var projectId: String
-    var kind: String  // image | text
+    var kind: String  // image | video | file | text
     var assetId: String
     var text: String?
     var fontSize: Double?
@@ -76,6 +76,10 @@ struct CanvasItem: Codable, Equatable {
     var naturalW: Double
     var naturalH: Double
     var sourceUrl: String?
+    /// A video's or file's own name, size in bytes and type (from the library; not saved back).
+    var fileName: String? = nil
+    var fileBytes: Double? = nil
+    var mime: String? = nil
 
     var isLocked: Bool { locked == true }
     var isHidden: Bool { hidden == true }
@@ -83,6 +87,11 @@ struct CanvasItem: Codable, Equatable {
     var selectable: Bool { !isLocked && !isHidden }
 
     var isText: Bool { kind == "text" }
+    var isImage: Bool { kind == "image" }
+    var isVideo: Bool { kind == "video" }
+    var isFile: Bool { kind == "file" }
+    /// The picture a layer shows: an image's own file, or a video's or file's preview ("" if none yet).
+    var pictureSrc: String { isImage ? src : isText ? "" : thumb ?? "" }
     /// A sticky note.
     var isNote: Bool { isText && note != nil && shape == nil }
     var isShape: Bool { isText && shape != nil }
@@ -93,7 +102,11 @@ struct CanvasItem: Codable, Equatable {
     var degrees: Double { rotation ?? 0 }
 
     /// An image's corner radii, given the one in Settings.
-    func radii(_ usual: Double) -> [Double] { isText ? [0, 0, 0, 0] : corners?.count == 4 ? corners! : [usual, usual, usual, usual] }
+    func radii(_ usual: Double) -> [Double] {
+        if isText { return [0, 0, 0, 0] }
+        if isFile { return Array(repeating: FileCard.radius * w / FileCard.size.width, count: 4) }
+        return corners?.count == 4 ? corners! : [usual, usual, usual, usual]
+    }
 
     /// Axis-aligned bounds, rotation included.
     var bounds: CGRect {

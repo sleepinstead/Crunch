@@ -19,7 +19,7 @@ enum Menus {
         let at = Placement.world(m.world)
         return [
             MenuEntry(label: "Paste", icon: "ClipboardPaste", shortcut: "⌘V") { model.paste(at: at) },
-            MenuEntry(label: "Upload images…", icon: "Upload") { model.chooseUpload(at: at) },
+            MenuEntry(label: "Upload images, videos or files…", icon: "Upload") { model.chooseUpload(at: at) },
             MenuEntry(label: "Add from URL…", icon: "Link2") { model.urlDialog = at },
             MenuEntry(label: "Add text", icon: "sf:textformat", shortcut: model.key("addText")) { model.cmd("createText", ["wx": m.world.x, "wy": m.world.y]) },
             MenuEntry(label: "Add sticky note", icon: "sf:note.text", shortcut: model.key("addNote")) { model.cmd("addNote", ["wx": m.world.x, "wy": m.world.y]) },
@@ -50,7 +50,12 @@ enum Menus {
         out.append(MenuEntry(label: "Duplicate", icon: "CopyPlus", shortcut: model.key("duplicate")) { model.cmd("duplicate") })
         if let one, !one.isText {
             out.append(.sep)
-            out.append(MenuEntry(label: "Open image", icon: "Image") { model.openImage(one) })
+            if one.isVideo || one.isFile {
+                out.append(MenuEntry(label: "Quick Look", icon: "Eye") { Media.quickLook([one]) })
+                out.append(MenuEntry(label: one.isVideo ? "Open video" : "Open file", icon: "ExternalLink") { model.openImage(one) })
+            } else {
+                out.append(MenuEntry(label: "Open image", icon: "Image") { model.openImage(one) })
+            }
             if let s = one.sourceUrl, s.hasPrefix("http"), let url = URL(string: s) {
                 out.append(MenuEntry(label: "Open source · \(url.host?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression) ?? "that link")", icon: "ExternalLink") { NSWorkspace.shared.open(url) })
             }

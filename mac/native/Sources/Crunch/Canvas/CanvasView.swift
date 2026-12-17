@@ -54,7 +54,15 @@ final class CanvasView: NSView {
     var gesture: Gesture?
     var spaceDown = false
     var textTool = false
-    var hoverId: String?
+    var hoverId: String? { didSet { if hoverId != oldValue { playHoveredVideo() } } }
+
+    /// A video plays (muted, looped) while the pointer is over it and it's big enough to see.
+    func playHoveredVideo() {
+        let id = hoverId.flatMap { store?.items[$0]?.isVideo == true ? $0 : nil }
+        for (k, l) in live { if k != id, let v = l as? VideoItemLayer, v.playing { v.stop() } }
+        guard let id, let it = store?.items[id], let v = live[id] as? VideoItemLayer else { return }
+        if min(it.w, it.h) * view.zoom >= 60 { v.play() }
+    }
     var pointer: CGPoint?
     var editor: TextEditor?
     private var cursor = ""
@@ -307,7 +315,8 @@ final class CanvasView: NSView {
             if let l = live[it.id] {
                 layer = l
             } else {
-                layer = it.isShape ? ShapeItemLayer(item: it) : it.isNote ? NoteItemLayer(item: it) : it.isText ? TextItemLayer(item: it) : ImageItemLayer(item: it)
+                layer = it.isShape ? ShapeItemLayer(item: it) : it.isNote ? NoteItemLayer(item: it) : it.isText ? TextItemLayer(item: it)
+                    : it.isVideo ? VideoItemLayer(item: it) : it.isFile ? FileItemLayer(item: it) : ImageItemLayer(item: it)
                 layer.contentsScale = CGFloat(screenScale)
                 layer.appearance(radius: settings.imageRadius, shadow: settings.imageShadow, dark: dark)
                 world.addSublayer(layer)
@@ -576,11 +585,21 @@ final class CanvasView: NSView {
         return exact ? rects : Geo.avoidOverlap(rects, existing: items.map(\.bounds), zoom: view.zoom, gapPx: settings.gapPx)
     }
 
-    struct NewAsset: Decodable { let id: String; let src: String; let width: Double; let height: Double; let sourceUrl: String? }
+    struct NewAsset: Decodable {
+        let id: String; let src: String; let width: Double; let height: Double; let sourceUrl: String?
+        var kind = "image"
+        var name: String? = nil
+        var bytes: Double? = nil
+        var mime: String? = nil
+        var thumb: String? = nil
+
+        /// The size it is laid out at: an image's or video's own, or a file card's.
+        var size: CGSize { kind == "file" || width < 1 || height < 1 ? (kind == "file" ? FileCard.size : CGSize(width: 1280, height: 720)) : CGSize(width: width, height: height) }
+    }
 
     func addAssets(_ assets: [NewAsset], at: CGPoint?, exact: Bool) {
         guard let store, !assets.isEmpty else { return }
-        let rects = placement(sizes: assets.map { CGSize(width: $0.width, height: $0.height) }, at: at, exact: exact)
+        let rects = placement(sizes: assets.map(\.size), at: at, exact: exact)
         let created = add(assets, rects, to: store)
         store.select(Set(created.map(\.id)))
         // If the new images landed off-screen, glide them into view.
@@ -592,7 +611,7 @@ final class CanvasView: NSView {
     func addAssets(_ assets: [NewAsset], at: CGPoint?, exact: Bool, left store: CanvasStore, view v: BoardView) {
         let w = Double(bounds.width), h = Double(bounds.height)
         let center = at ?? CGPoint(x: (w / 2 - v.x) / v.zoom, y: ((h - Self.dockSpace) / 2 - v.y) / v.zoom)
-        let rects = Geo.layout(assets.map { CGSize(width: $0.width, height: $0.height) }, center: center, zoom: v.zoom, gapPx: settings.gapPx, scale: settings.sizeScale)
+        let rects = Geo.layout(assets.map(\.size), center: center, zoom: v.zoom, gapPx: settings.gapPx, scale: settings.sizeScale)
         _ = add(assets, exact ? rects : Geo.avoidOverlap(rects, existing: store.sorted.map(\.bounds), zoom: v.zoom, gapPx: settings.gapPx), to: store)
     }
 
@@ -600,9 +619,13 @@ final class CanvasView: NSView {
         var z = store.maxZ
         let created: [CanvasItem] = zip(assets, rects).map { a, r in
             z += 1
-            return CanvasItem(id: UUID().uuidString.lowercased(), projectId: store.boardId, kind: "image", assetId: a.id,
-                              x: r.minX, y: r.minY, w: r.width, h: r.height, z: z, rotation: 0, src: a.src,
-                              naturalW: a.width, naturalH: a.height, sourceUrl: a.sourceUrl)
+            var it = CanvasItem(id: UUID().uuidString.lowercased(), projectId: store.boardId, kind: a.kind, assetId: a.id,
+                                x: r.minX, y: r.minY, w: r.width, h: r.height, z: z, rotation: 0, src: a.src, thumb: a.thumb,
+                                naturalW: a.size.width, naturalH: a.size.height, sourceUrl: a.sourceUrl)
+            it.fileName = a.name
+            it.fileBytes = a.bytes
+            it.mime = a.mime
+            return it
         }
         store.commit(before: Dictionary(uniqueKeysWithValues: created.map { ($0.id, nil as CanvasItem?) }),
                      after: Dictionary(uniqueKeysWithValues: created.map { ($0.id, Optional($0)) }))

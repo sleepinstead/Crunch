@@ -3,7 +3,8 @@
 
 use crate::archive::{canvas_manifest, export_library, import_library, manifest};
 use crate::assets::{
-    flush_file_deletes, get_asset, image_path, mime_for_ext, store_asset, store_thumb, thumb_name, thumb_path,
+    clean_name, flush_file_deletes, get_asset, hex, image_path, mime_for_ext, store_asset, store_thumb, store_upload, temp_upload,
+    thumb_name, thumb_path, MAX_FILE, is_image_mime,
 };
 use crate::db::{backup_database, tx, Paths, Store};
 use crate::error::{HttpError, Result};
@@ -177,7 +178,7 @@ fn item_json(i: &Map<String, Value>, paths: &Paths) -> Value {
     json!({
         "id": i["id"],
         "projectId": i["project_id"],
-        "kind": if as_str(i.get("kind")) == Some("text") { "text" } else { "image" },
+        "kind": layer_kind(i.get("kind")),
         "assetId": if i["asset_id"].is_null() { json!("") } else { i["asset_id"].clone() },
         "text": i["text"],
         "fontSize": i["font_size"],
@@ -204,7 +205,20 @@ fn item_json(i: &Map<String, Value>, paths: &Paths) -> Value {
         "naturalW": or(i, "nw", "w"),
         "naturalH": or(i, "nh", "h"),
         "sourceUrl": i["source_url"],
+        "fileName": i.get("file_name").cloned().unwrap_or(Value::Null),
+        "fileBytes": i.get("file_bytes").cloned().unwrap_or(Value::Null),
+        "mime": i.get("file_mime").cloned().unwrap_or(Value::Null),
     })
+}
+
+/// A layer's kind as the app reads it: text, an image, a video or a file.
+pub fn layer_kind(v: Option<&Value>) -> &'static str {
+    match as_str(v) {
+        Some("text") => "text",
+        Some("video") => "video",
+        Some("file") => "file",
+        _ => "image",
+    }
 }
 
 /// Settings are a flat bag of small values the client understands; anything else is dropped.
@@ -422,7 +436,7 @@ async fn stats(State(st): State<AppState>) -> Result<Json<Value>> {
 
 async fn list_projects(State(st): State<AppState>) -> Result<Json<Value>> {
     st.db(|c, _| {
-        let all = "SELECT p.*, (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind = 'image') AS image_count
+        let all = "SELECT p.*, (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind != 'text') AS image_count
                    FROM projects p ORDER BY position";
         let mut rows = query_maps(c, all, [])?;
         if rows.is_empty() {
@@ -718,10 +732,10 @@ async fn delete_project(State(st): State<AppState>, UrlPath(pid): UrlPath<String
 /* ---------- recently deleted ---------- */
 
 async fn list_trash(State(st): State<AppState>) -> Result<Json<Value>> {
-    st.db(|c, _| {
+    st.db(|c, p| {
         let rows = query_maps(
             c,
-            "SELECT t.*, a.file, a.width AS nw, a.height AS nh, a.source_url,
+            "SELECT t.*, a.file, a.width AS nw, a.height AS nh, a.source_url, a.name AS file_name, a.bytes AS file_bytes,
                     (SELECT 1 FROM projects p WHERE p.id = t.project_id) AS project_exists
              FROM trash t LEFT JOIN assets a ON a.id = t.asset_id ORDER BY t.deleted_at DESC",
             [],
@@ -733,7 +747,7 @@ async fn list_trash(State(st): State<AppState>) -> Result<Json<Value>> {
                 let file = as_str(r.get("file")).unwrap_or("");
                 json!({
                     "id": r["id"],
-                    "kind": if as_str(r.get("kind")) == Some("text") { "text" } else { "image" },
+                    "kind": layer_kind(r.get("kind")),
                     "text": r["text"],
                     "note": note_json(r.get("note")),
                     "shape": shape_json(r.get("shape")),
@@ -746,6 +760,9 @@ async fn list_trash(State(st): State<AppState>) -> Result<Json<Value>> {
                     "width": or(r, "nw", "w"),
                     "height": or(r, "nh", "h"),
                     "sourceUrl": r["source_url"],
+                    "thumb": (!file.is_empty() && thumb_path(p, file).exists()).then(|| format!("/files/thumbs/{}", thumb_name(file))),
+                    "fileName": r.get("file_name").cloned().unwrap_or(Value::Null),
+                    "fileBytes": r.get("file_bytes").cloned().unwrap_or(Value::Null),
                 })
             })
             .collect();
@@ -799,7 +816,7 @@ async fn restore_trash(State(st): State<AppState>, headers: HeaderMap, body: Bod
                     params![
                         tid,
                         project_id,
-                        if as_str(t.get("kind")) == Some("text") { "text" } else { "image" },
+                        layer_kind(t.get("kind")),
                         sv("asset_id"),
                         sv("text"),
                         t.get("font_size").and_then(Value::as_f64),
@@ -866,7 +883,7 @@ async fn list_items(State(st): State<AppState>, UrlPath(pid): UrlPath<String>) -
     st.db(move |c, p| {
         let rows = query_maps(
             c,
-            "SELECT i.*, a.file, a.width AS nw, a.height AS nh, a.source_url
+            "SELECT i.*, a.file, a.width AS nw, a.height AS nh, a.source_url, a.name AS file_name, a.bytes AS file_bytes, a.mime AS file_mime
              FROM items i LEFT JOIN assets a ON a.id = i.asset_id
              WHERE i.project_id = ? ORDER BY i.z",
             [pid],
@@ -949,7 +966,7 @@ async fn put_items(State(st): State<AppState>, headers: HeaderMap, body: Body) -
                 .execute(params![
                     iid,
                     project_id,
-                    if is_text { "text" } else { "image" },
+                    layer_kind(it.get("kind")),
                     asset_id,
                     if is_text { text } else { None },
                     font_size,
@@ -1077,6 +1094,59 @@ async fn upload(State(st): State<AppState>, headers: HeaderMap, body: Body) -> R
         .and_then(|s| http_url(&s));
     let a = st.db(move |c, p| store_asset(c, p, &buf, source)).await?;
     Ok((StatusCode::CREATED, Json(a.json())).into_response())
+}
+
+// A video or any other file (or an image), streamed to disk: at most 2 GB, a few at a time.
+// X-File-Name: the file's own name (URI-encoded); X-Width / X-Height: a video's size, as the app measured it.
+async fn upload_file(State(st): State<AppState>, headers: HeaderMap, body: Body) -> Result<Response> {
+    let _slot = take(&st.uploads)?;
+    let header = |k: &str| headers.get(k).and_then(|v| v.to_str().ok()).map(String::from);
+    let name = header("x-file-name").and_then(|s| decode_uri_component(&s)).and_then(|s| clean_name(&s));
+    let dim = |k: &str| header(k).and_then(|s| s.parse::<i64>().ok()).filter(|n| (1..=100_000).contains(n));
+    let size = dim("x-width").zip(dim("x-height"));
+    if header("content-length").and_then(|s| s.parse::<u64>().ok()).is_some_and(|n| n > MAX_FILE) {
+        return Err(HttpError::new(413, "That file is larger than 2 GB."));
+    }
+    let tmp = temp_upload(&st.store.paths)?;
+    let saved = async {
+        use sha2::{Digest, Sha256};
+        use tokio::io::AsyncWriteExt;
+        let mut out = tokio::fs::File::create(&tmp).await?;
+        let mut hasher = Sha256::new();
+        let mut total: u64 = 0;
+        let mut stream = body.into_data_stream();
+        while let Some(chunk) = stream.next().await {
+            let chunk = chunk.map_err(|_| HttpError::new(400, "The upload was interrupted."))?;
+            total += chunk.len() as u64;
+            if total > MAX_FILE {
+                return Err(HttpError::new(413, "That file is larger than 2 GB."));
+            }
+            hasher.update(&chunk);
+            if let Err(e) = out.write_all(&chunk).await {
+                if crate::error::is_disk_full(&e) {
+                    return Err(HttpError::new(507, "The disk is full, so the file wasn’t saved."));
+                }
+                return Err(e.into());
+            }
+        }
+        out.flush().await?;
+        out.sync_all().await?;
+        Ok::<(String, u64), HttpError>((hex(&hasher.finalize()), total))
+    }
+    .await;
+    let (hash, bytes) = match saved {
+        Ok(v) => v,
+        Err(e) => {
+            let _ = tokio::fs::remove_file(&tmp).await;
+            return Err(e);
+        }
+    };
+    let t = tmp.clone();
+    let stored = st.db(move |c, p| store_upload(c, p, &t, &hash, bytes, name, size)).await;
+    if stored.is_err() {
+        let _ = tokio::fs::remove_file(&tmp).await;
+    }
+    Ok((StatusCode::CREATED, Json(stored?.json())).into_response())
 }
 
 // Download from the web and store locally.
@@ -1267,12 +1337,30 @@ async fn serve_file(paths: &Paths, rel: &str, headers: &HeaderMap) -> Result<Res
     if headers.get(header::IF_NONE_MATCH).and_then(|v| v.to_str().ok()).is_some_and(|v| v.split(',').any(|t| t.trim() == etag)) {
         return Ok((StatusCode::NOT_MODIFIED, h).into_response());
     }
-    let body = tokio::fs::read(&path).await.map_err(|_| HttpError::not_found())?;
-    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime_for_ext(ext).unwrap_or("application/octet-stream")));
+    let mime = mime_for_ext(ext).unwrap_or("application/octet-stream");
+    h.insert(header::CONTENT_TYPE, HeaderValue::from_static(mime));
+    h.insert(header::CONTENT_LENGTH, HeaderValue::from(meta.len()));
     if ext == "svg" {
         h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("inline; filename=\"image.svg\""));
+    } else if !is_image_mime(mime) && !mime.starts_with("video/") {
+        // Other files are downloads, never shown in place.
+        h.insert(header::CONTENT_DISPOSITION, HeaderValue::from_static("attachment"));
     }
-    Ok((h, body).into_response())
+    // Streamed, so a large video isn't read into memory.
+    let file = tokio::fs::File::open(&path).await.map_err(|_| HttpError::not_found())?;
+    let stream = futures_util::stream::unfold(file, |mut f| async move {
+        use tokio::io::AsyncReadExt;
+        let mut buf = vec![0u8; 256 * 1024];
+        match f.read(&mut buf).await {
+            Ok(0) => None,
+            Ok(n) => {
+                buf.truncate(n);
+                Some((Ok::<Bytes, std::io::Error>(Bytes::from(buf)), f))
+            }
+            Err(e) => Some((Err(e), f)),
+        }
+    });
+    Ok((h, Body::from_stream(stream)).into_response())
 }
 
 /* ---------- the app ---------- */
@@ -1307,6 +1395,7 @@ pub fn router(store: Arc<Store>) -> Router {
         .route("/items", put(put_items).delete(delete_items))
         .route("/groups", put(put_groups))
         .route("/assets/upload", post(upload))
+        .route("/assets/file", post(upload_file))
         .route("/assets/url", post(from_url))
         .route("/assets/{id}", get(get_asset_json))
         .route("/assets/{id}/thumb", put(put_thumb))

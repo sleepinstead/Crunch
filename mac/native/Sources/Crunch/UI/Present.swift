@@ -72,8 +72,8 @@ enum Pictures {
     static func decode(_ items: [CanvasItem], pdf: Bool, bounds: CGRect) -> [String: CGImage] {
         let k = max(scale(area(bounds).size, pdf: pdf), 2)
         var pictures: [String: CGImage] = [:]
-        for it in items where !it.isText && pictures[it.src] == nil {
-            pictures[it.src] = ImageStore.shared.still(it.src, size: ImageStore.bucket(for: max(it.w, it.h) * k))
+        for it in items where !it.pictureSrc.isEmpty && pictures[it.pictureSrc] == nil {
+            pictures[it.pictureSrc] = ImageStore.shared.still(it.pictureSrc, size: ImageStore.bucket(for: max(it.w, it.h) * k))
         }
         return pictures
     }

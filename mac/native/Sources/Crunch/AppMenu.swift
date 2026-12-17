@@ -73,7 +73,7 @@ enum AppMenu {
         ])
         submenu("File", [
             command("newBoard", "New Canvas…", #selector(A.newBoard(_:))),
-            command("addImages", "Add Images…", #selector(A.addImages(_:))),
+            command("addImages", "Add Files…", #selector(A.addImages(_:))),
             command("addFromURL", "Add Image from URL…", #selector(A.addFromURL(_:))),
             sep(),
             command("exportCanvas", "Export Canvas…", #selector(A.exportCanvas(_:))),

@@ -21,6 +21,8 @@ Crunch updates itself after that. It needs macOS 13 or later.
 
 - **Paste anything.** Copy an image, an image link or a web page and press ⌘V. Crunch saves the full original file,
   so GIFs keep moving and nothing breaks if the website goes away.
+- **Add videos and files.** Drop or paste videos, PDFs and any other file, or use + in the toolbar. Videos play
+  while you point at them; double-click to watch with sound. Files show a preview card and open in their app.
 - **Arrange freely.** Move, resize and rotate images. They snap to each other's edges as you drag.
 - **Group and organise.** Group images, name them, lock or hide them from the sidebar (⌘S).
 - **Add words.** Write text next to your images, or press N for a sticky note.
@@ -41,7 +43,7 @@ Every canvas lives on the home page (⌘↑). From there you can:
 - Click canvases to select them, then export, duplicate or delete them together. Double-click to open one.
 - Drag a canvas to reorder it, or drag it into the Finder to save a copy.
 
-Deleted something by mistake? Images, notes and shapes wait in **Recently deleted** until you restore them, and a
+Deleted something by mistake? Images, videos, files, notes and shapes wait in **Recently deleted** until you restore them, and a
 deleted canvas can be brought back with **Undo**.
 
 ## Shortcuts

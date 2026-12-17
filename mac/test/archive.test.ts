@@ -97,12 +97,14 @@ test('exporting one canvas leaves everything else out', async () => {
     const one = (await a.call('POST', '/api/projects', { name: 'Just this', pattern: 'lines', look: { strength: 0.5 } })).data.id;
     const mine = (await a.call('POST', '/api/assets/upload', png(1))).data;
     const theirs = (await a.call('POST', '/api/assets/upload', png(2))).data;
+    const clip = (await a.call('POST', '/api/assets/file', Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypqt  '), Buffer.alloc(12), Buffer.from('clip')]), { 'X-File-Name': 'clip.mov', 'X-Width': '640', 'X-Height': '480' })).data;
     const box = { x: 0, y: 0, w: 10, h: 10, z: 1 };
     await a.call('PUT', '/api/groups', [{ id: 'g1', name: 'Set', projectId: one }]);
     await a.call('PUT', '/api/items', [
       { id: 'i1', projectId: one, kind: 'image', assetId: mine.id, groupId: 'g1', corners: [1, 2, 3, 4], shadow: true, ...box },
       { id: 't1', projectId: one, kind: 'text', text: 'note', note: { color: 'blue' }, fontSize: 18, ...box },
       { id: 't2', projectId: one, kind: 'text', text: 'deleted', fontSize: 18, ...box },
+      { id: 'v1', projectId: one, kind: 'video', assetId: clip.id, ...box },
       { id: 't3', projectId: one, kind: 'text', text: 'shape', shape: { type: 'diamond', fill: '#6AB0F3', stroke: '#191919', width: 2 }, fontSize: 18, ...box },
       { id: 'i2', projectId: other, kind: 'image', assetId: theirs.id, ...box },
     ]);
@@ -114,7 +116,7 @@ test('exporting one canvas leaves everything else out', async () => {
     assert.ok(!Buffer.from(exported.data).includes('#FF0000'));
     const r = await b.call('POST', '/api/import', exported.data, { 'Content-Type': 'application/x-tar' });
     assert.equal(r.status, 200, JSON.stringify(r.data));
-    assert.deepEqual([r.data.projects, r.data.items, r.data.images, r.data.trash], [1, 3, 1, 0]);
+    assert.deepEqual([r.data.projects, r.data.items, r.data.images, r.data.trash], [1, 4, 2, 0]);
     const p = (await b.call('GET', '/api/projects')).data.find((x: { name: string }) => x.name === 'Just this');
     assert.equal(p.pattern, 'lines');
     assert.deepEqual(p.look, { strength: 0.5 });
@@ -124,6 +126,9 @@ test('exporting one canvas leaves everything else out', async () => {
     assert.deepEqual([img.corners, img.shadow], [[1, 2, 3, 4], true]);
     assert.equal((await fetch(b.base + img.src)).status, 200);
     assert.equal(items.find((i: { text: string }) => i.text === 'note').note.color, 'blue');
+    const vid = items.find((i: { kind: string }) => i.kind === 'video');
+    assert.deepEqual([vid.fileName, vid.mime, vid.naturalW, vid.naturalH], ['clip.mov', 'video/quicktime', 640, 480]);
+    assert.equal((await fetch(b.base + vid.src)).status, 200);
     assert.deepEqual(items.find((i: { text: string }) => i.text === 'shape').shape, { type: 'diamond', fill: '#6AB0F3', stroke: '#191919', width: 2 });
 
     assert.equal((await a.call('GET', '/api/projects/nope/export')).status, 404);
@@ -133,7 +138,7 @@ test('exporting one canvas leaves everything else out', async () => {
     assert.ok(!Buffer.from(both.data).includes('#FF0000'));
     const r2 = await b.call('POST', '/api/import', both.data, { 'Content-Type': 'application/x-tar' });
     assert.equal(r2.status, 200, JSON.stringify(r2.data));
-    assert.deepEqual([r2.data.projects, r2.data.items, r2.data.images], [2, 4, 2]);
+    assert.deepEqual([r2.data.projects, r2.data.items, r2.data.images], [2, 5, 3]);
     assert.equal((await a.call('GET', `/api/export?ids=${one},nope`)).status, 404);
     assert.equal((await a.call('GET', '/api/export?ids=')).status, 400);
   } finally {

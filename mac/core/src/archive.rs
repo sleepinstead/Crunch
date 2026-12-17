@@ -6,7 +6,7 @@
 //! Import adds the backup's boards next to the current ones (fresh ids, duplicate images
 //! stored once), so it never overwrites anything.
 
-use crate::assets::{image_path, is_file_name, store_asset};
+use crate::assets::{asset_kind, clean_name, copy_hashing, image_path, is_file_name, store_asset, store_blob, temp_upload, BlobMeta, MAX_FILE};
 use crate::db::{tx, Paths};
 use crate::error::{HttpError, Result};
 use crate::util::{iso_string, js_slice, now_ms, query_maps, uuid};
@@ -263,8 +263,10 @@ pub fn import_library(conn: &Connection, paths: &Paths, file: &Path) -> Result<I
         .filter_map(|e| e.name.strip_prefix("images/").map(|n| (n.to_string(), e.clone())))
         .collect();
     import_manifest(conn, paths, &data, &mut |name| {
-        let e = files.get(name).filter(|e| e.size <= MAX_IMAGE)?;
-        read_entry(file, e).ok()
+        let e = files.get(name)?;
+        let mut f = fs::File::open(file).ok()?;
+        f.seek(SeekFrom::Start(e.offset)).ok()?;
+        Some((Box::new(f.take(e.size)) as Box<dyn Read>, e.size))
     })
 }
 
@@ -280,33 +282,62 @@ pub fn import_from_dir(conn: &Connection, paths: &Paths, other: &Path) -> Result
     let images = other.join("images");
     import_manifest(conn, paths, &data, &mut |name| {
         let p = images.join(name);
-        if fs::metadata(&p).ok()?.len() > MAX_IMAGE {
-            return None;
-        }
-        fs::read(p).ok()
+        let size = fs::metadata(&p).ok()?.len();
+        Some((Box::new(fs::File::open(p).ok()?) as Box<dyn Read>, size))
     })
 }
 
-/// Import a manifest whose image files come from `read_image` (by stored file name).
+/// Import a manifest whose stored files come from `open_file` (by stored file name: a reader and
+/// its length).
 pub fn import_manifest(
     conn: &Connection,
     paths: &Paths,
     data: &Value,
-    read_image: &mut dyn FnMut(&str) -> Option<Vec<u8>>,
+    open_file: &mut dyn FnMut(&str) -> Option<(Box<dyn Read>, u64)>,
 ) -> Result<ImportResult> {
-    // 1. Images: store each file (deduplicated by content), mapping old asset ids to the stored rows.
+    // 1. Images, videos and files: store each (deduplicated by content), mapping old asset ids to
+    // the stored rows. Images are read whole (they are checked); videos and files are streamed.
     let mut asset_map: HashMap<String, String> = HashMap::new();
     let mut result = ImportResult::default();
     for a in list(&data["assets"]) {
         let name = s(&a["file"], 64, "");
-        let buf = if is_file_name(&name) { read_image(&name) } else { None };
-        let Some(buf) = buf else {
+        let opened = if is_file_name(&name) { open_file(&name) } else { None };
+        let Some((mut reader, size)) = opened else {
             result.skipped_images += 1;
             continue;
         };
         let src = s(&a["source_url"], 2048, "");
         let source = crate::util::starts_with_http(&src).then_some(src);
-        match store_asset(conn, paths, &buf, source) {
+        let mime = s(&a["mime"], 200, "");
+        let stored = if asset_kind(&mime) == "image" || mime.is_empty() {
+            if size > MAX_IMAGE {
+                result.skipped_images += 1;
+                continue;
+            }
+            let mut buf = Vec::with_capacity(size as usize);
+            if reader.read_to_end(&mut buf).is_err() {
+                result.skipped_images += 1;
+                continue;
+            }
+            store_asset(conn, paths, &buf, source)
+        } else {
+            let ext = name.rsplit_once('.').map(|(_, e)| e.to_string()).unwrap_or_else(|| "bin".into());
+            let meta = BlobMeta {
+                ext,
+                mime: mime.clone(),
+                name: a["name"].as_str().and_then(clean_name),
+                width: fin(&a["width"], 0.0, 0.0, 100_000.0) as i64,
+                height: fin(&a["height"], 0.0, 0.0, 100_000.0) as i64,
+            };
+            temp_upload(paths).and_then(|tmp| {
+                let r = copy_hashing(&mut reader, &tmp, MAX_FILE).and_then(|(hash, bytes)| store_blob(conn, paths, &tmp, &hash, bytes, meta, source));
+                if r.is_err() {
+                    let _ = fs::remove_file(&tmp);
+                }
+                r
+            })
+        };
+        match stored {
             Ok(row) => {
                 asset_map.insert(s(&a["id"], 64, ""), row.id);
                 result.images += 1;
@@ -372,7 +403,7 @@ pub fn import_manifest(
                 params![
                     uuid(),
                     project_id,
-                    if is_text { "text" } else { "image" },
+                    crate::server::layer_kind(i.get("kind")),
                     asset_id,
                     is_text.then(|| s(&i["text"], 20000, "")),
                     is_text.then(|| fin(&i["font_size"], 32.0, 1.0, 1000.0)),
@@ -416,7 +447,7 @@ pub fn import_manifest(
                     uuid(),
                     project_map.get(&old_project).cloned().unwrap_or(old_project),
                     s(&t["project_name"], 120, "Imported"),
-                    if is_text { "text" } else { "image" },
+                    crate::server::layer_kind(t.get("kind")),
                     asset_id,
                     is_text.then(|| s(&t["text"], 20000, "")),
                     is_text.then(|| fin(&t["font_size"], 32.0, 1.0, 1000.0)),

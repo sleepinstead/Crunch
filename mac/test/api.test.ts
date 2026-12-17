@@ -393,3 +393,67 @@ test('a preview can be stored for an image and is listed with its layers', async
   assert.equal(item.thumb, ok.data.thumb);
   assert.equal((await fetch(s.base + item.thumb)).status, 200);
 });
+
+/** The start of an MP4 (an `ftyp` box), padded: enough for Crunch to know it's a video. */
+const mp4 = (seed = 0) => Buffer.concat([Buffer.from([0, 0, 0, 0x18]), Buffer.from('ftypisom'), Buffer.alloc(12), Buffer.from(`video${seed}`)]);
+
+test('videos and other files are kept with their kind, name and size', async () => {
+  const video = await s.call('POST', '/api/assets/file', mp4(1), { 'X-File-Name': encodeURIComponent('Trip clip.mp4'), 'X-Width': '1920', 'X-Height': '1080' });
+  assert.equal(video.status, 201, JSON.stringify(video.data));
+  assert.deepEqual([video.data.kind, video.data.mime, video.data.name, video.data.width, video.data.height], ['video', 'video/mp4', 'Trip clip.mp4', 1920, 1080]);
+  assert.match(video.data.src, /^\/files\/[0-9a-f]{32}\.mp4$/);
+
+  const pdf = await s.call('POST', '/api/assets/file', Buffer.from('%PDF-1.4 not really'), { 'X-File-Name': encodeURIComponent('../../Brief.PDF') });
+  assert.equal(pdf.status, 201);
+  assert.deepEqual([pdf.data.kind, pdf.data.mime, pdf.data.name], ['file', 'application/pdf', 'Brief.PDF']);
+  assert.match(pdf.data.src, /\.pdf$/);
+
+  const odd = await s.call('POST', '/api/assets/file', Buffer.from('anything'), { 'X-File-Name': encodeURIComponent('notes') });
+  assert.equal(odd.data.kind, 'file');
+  assert.match(odd.data.src, /\.bin$/);
+
+  // An image sent this way is kept as an image; the same bytes again give the same file.
+  const image = await s.call('POST', '/api/assets/file', png(77), { 'X-File-Name': 'dot.png' });
+  assert.equal(image.data.kind, 'image');
+  assert.equal((await s.call('POST', '/api/assets/file', mp4(1), {})).data.id, video.data.id);
+
+  assert.equal((await s.call('POST', '/api/assets/file', Buffer.alloc(0), {})).status, 400, 'an empty file');
+
+  // Served: a video plays in place, any other file is a download.
+  const served = await fetch(s.base + pdf.data.src);
+  assert.equal(served.headers.get('content-disposition'), 'attachment');
+  assert.equal(served.headers.get('content-type'), 'application/pdf');
+  assert.equal((await fetch(s.base + video.data.src)).headers.get('content-type'), 'video/mp4');
+  assert.deepEqual(Buffer.from(await (await fetch(s.base + video.data.src)).arrayBuffer()), mp4(1));
+
+  // Layers: a video and a file keep their kind, through Recently deleted too.
+  const box = { projectId: project, x: 0, y: 0, w: 160, h: 90, z: 5 };
+  assert.equal((await s.call('PUT', '/api/items', [
+    { id: 'vid1', kind: 'video', assetId: video.data.id, ...box },
+    { id: 'file1', kind: 'file', assetId: pdf.data.id, ...box },
+  ])).status, 200);
+  const items = (await s.call('GET', `/api/projects/${project}/items`)).data;
+  const v = items.find((i: { id: string }) => i.id === 'vid1'), f = items.find((i: { id: string }) => i.id === 'file1');
+  assert.deepEqual([v.kind, v.fileName, v.mime, v.naturalW], ['video', 'Trip clip.mp4', 'video/mp4', 1920]);
+  assert.deepEqual([f.kind, f.fileName, f.fileBytes], ['file', 'Brief.PDF', 19]);
+  await s.call('DELETE', '/api/items', { ids: ['vid1', 'file1'] });
+  const trash = (await s.call('GET', '/api/trash')).data;
+  assert.equal(trash.find((t: { id: string }) => t.id === 'vid1').kind, 'video');
+  assert.equal(trash.find((t: { id: string }) => t.id === 'file1').fileName, 'Brief.PDF');
+  await s.call('POST', '/api/trash/restore', { ids: ['vid1', 'file1'], fallbackProjectId: project });
+  const back = (await s.call('GET', `/api/projects/${project}/items`)).data;
+  assert.equal(back.find((i: { id: string }) => i.id === 'file1').kind, 'file');
+  await s.call('DELETE', '/api/items', { ids: ['vid1', 'file1'] });
+});
+
+test('a file over 2 GB is refused before it is read', async () => {
+  const r = await new Promise<number>((resolve, reject) => {
+    const req = http.request(s.base + '/api/assets/file', { method: 'POST', headers: { 'X-Crunch': '1', 'Content-Length': String(2 * 1024 ** 3 + 1) } }, (res) => {
+      res.resume();
+      resolve(res.statusCode ?? 0);
+    });
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(r, 413);
+});

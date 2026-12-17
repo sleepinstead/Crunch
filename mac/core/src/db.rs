@@ -228,11 +228,13 @@ fn ensure_optional_columns(db: &Connection) -> rusqlite::Result<()> {
     // shadow: whether an image has a shadow (null: the app's setting).
     // look: a canvas's own pattern strength as JSON (null: the usual).
     // used_at: when a canvas was last open (null: use updated_at).
+    // name: a video's or file's own name (null for images).
     // shape: a text layer drawn as a shape (its outline, fill and stroke as JSON; null: not a shape).
     for (t, columns) in [
         ("items", &["font_family TEXT", "note TEXT", "corners TEXT", "shadow INTEGER", "shape TEXT"][..]),
         ("trash", &["font_family TEXT", "note TEXT", "corners TEXT", "shadow INTEGER", "shape TEXT"]),
         ("projects", &["look TEXT", "used_at INTEGER"]),
+        ("assets", &["name TEXT"]),
     ] {
         let have = cols(db, t)?;
         for c in columns {

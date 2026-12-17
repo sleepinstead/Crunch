@@ -147,6 +147,7 @@ struct RootView: View {
                 dismissLayer { model.popover = nil; FillCenter.shared.close() }
                 Group {
                     switch which {
+                    case "add": AddMenu()
                     case "shapes": ShapePicker()
                     case "background": BackgroundPopover()
                     default: ZoomMenu()
@@ -245,7 +246,7 @@ struct EmptyState: View {
         VStack(spacing: 0) {
             Text("Collect your first inspiration").font(.jakarta(TypeSize.title, 600)).foregroundStyle(t.text)
             HStack(spacing: 0) {
-                Text("Paste an image or link with ")
+                Text("Paste an image, video or link with ")
                 Text("⌘V").font(.system(size: 11, weight: .semibold)).kerning(0.2).foregroundStyle(t.text)
                     .padding(.horizontal, 6).frame(minWidth: 22, minHeight: 20)
                     .background(RoundedRectangle(cornerRadius: Metric.Radius.sm).fill(t.surface))

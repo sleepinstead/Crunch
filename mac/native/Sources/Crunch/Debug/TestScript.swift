@@ -13,6 +13,7 @@ import AppKit
 ///     snap name                 the window as name.png
 ///     state [label]             one JSON line with the app's state, on stdout
 ///     click x y [n] [mods]      press and release (n clicks; mods: cmd,shift,alt,ctrl)
+///     move x y                  the pointer to a point on the canvas (hover)
 ///     rclick x y                right-click
 ///     drag x1 y1 x2 y2 [mods]   press, move in steps, release
 ///     scroll x y dx dy          scroll wheel
@@ -79,6 +80,8 @@ enum TestScript {
         case "click":
             let n = args.count > 2 ? Int(args[2]) ?? 1 : 1
             for c in 1...max(1, n) { mouse(win, .leftMouseDown, num(0), num(1), clicks: c, mods: mods(args.count > 3 ? args[3] : nil)); mouse(win, .leftMouseUp, num(0), num(1), clicks: c, mods: mods(args.count > 3 ? args[3] : nil)) }
+        case "move":  // the pointer over a point of the canvas (hover)
+            model.canvas.updateHover(at: CGPoint(x: num(0), y: num(1)))
         case "rclick":
             mouse(win, .rightMouseDown, num(0), num(1))
             mouse(win, .rightMouseUp, num(0), num(1))
@@ -321,6 +324,7 @@ enum TestScript {
             "active": m.projects.firstIndex { $0.id == m.activeId } ?? -1,
             "items": m.items.count,
             "texts": m.items.filter(\.isText).count,
+            "playing": m.canvas.live.values.compactMap { $0 as? VideoItemLayer }.filter(\.playing).count,
             "selection": m.selection.count,
             "selpos": m.items.filter { m.liveSelection.contains($0.id) }.map { "\(Int($0.x)),\(Int($0.y))" },
             "groups": m.groups.count,

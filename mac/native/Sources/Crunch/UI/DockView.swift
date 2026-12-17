@@ -18,7 +18,9 @@ struct DockView: View {
     var body: some View {
         if let active = model.active {
             HStack(spacing: 2) {
-                // What can be added, each a button of its own.
+                // What can be added: images, videos and files from +, then text, notes and shapes.
+                IconButton(icon: "Plus", on: model.popover == "add", tip: "Add images, videos or files") { model.popover = model.popover == "add" ? nil : "add" }
+                    .anchor("add")
                 IconButton(icon: "sf:textformat", on: model.textTool, tip: "Text", tipKey: model.key("addText")) { model.cmd("textTool", ["on": !model.textTool]) }
                 IconButton(icon: "sf:note.text", tip: "Sticky note", tipKey: model.key("addNote")) { model.cmd("addNote") }
                 IconButton(icon: "sf:square.on.circle", on: model.popover == "shapes", tip: "Shape", tipKey: model.key("addShape")) {
@@ -93,6 +95,18 @@ struct BackgroundPopover: View {
             .focusScope("background")
             .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
         }
+    }
+}
+
+/// What + adds: images, videos and files from this Mac, an image from a link, or what was copied.
+struct AddMenu: View {
+    @EnvironmentObject var model: AppModel
+    var body: some View {
+        MenuList(entries: [
+            MenuEntry(label: "Upload images, videos or files…", icon: "Upload", shortcut: model.key("addImages")) { model.chooseUpload(at: .center) },
+            MenuEntry(label: "Add from URL…", icon: "Link2", shortcut: model.key("addFromURL")) { model.urlDialog = .center },
+            MenuEntry(label: "Paste", icon: "ClipboardPaste", shortcut: "⌘V") { model.paste(at: .center) },
+        ], onClose: { model.popover = nil }, minWidth: 240)
     }
 }
 

@@ -1,12 +1,13 @@
 import AppKit
 import UniformTypeIdentifiers
 
-/// Something to add as an image: a file's bytes, a link (with the pasted bitmap
-/// as a fallback if the download fails), or an image already in the library.
+/// Something to add: an image file's bytes, a link (with the pasted bitmap as a fallback if the
+/// download fails), an image already in the library, or a video or other file on this Mac.
 enum ImageSource {
     case file(Data, type: String, sourceUrl: String?)
     case url(String, fallback: (Data, String)?)
     case asset(String)
+    case localFile(URL)
 }
 
 enum Ingest {
@@ -23,12 +24,15 @@ enum Ingest {
 
     static func sources(from pb: NSPasteboard, preferOriginal: Bool) -> [ImageSource] {
         var files: [(Data, String)] = []
-        // Files (Finder).
+        var others: [ImageSource] = []
+        // Files (Finder): images as images; videos and any other file as themselves.
         if let urls = pb.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL] {
             for u in urls {
-                guard let type = UTType(filenameExtension: u.pathExtension), type.conforms(to: .image), let d = try? Data(contentsOf: u) else { continue }
-                files.append((d, type.preferredMIMEType ?? "application/octet-stream"))
+                if let s = fileSource(u) {
+                    if case .file(let d, let type, _) = s { files.append((d, type)) } else { others.append(s) }
+                }
             }
+            if !others.isEmpty { return files.map { .file($0.0, type: $0.1, sourceUrl: nil) } + others }
         }
         // A bitmap (a copied image, a screenshot).
         if files.isEmpty {
@@ -121,8 +125,34 @@ enum Ingest {
         return body.removingPercentEncoding?.data(using: .utf8).map { ($0, mime) }
     }
 
+    /// A file on this Mac as something to add: an image (its bytes), or a video or other file
+    /// (uploaded from disk). Folders and unreadable files are skipped.
+    static func fileSource(_ u: URL) -> ImageSource? {
+        let values = try? u.resourceValues(forKeys: [.isRegularFileKey, .isPackageKey])
+        // A package (a .key, .pages, an .app) is a folder on disk: it can't be kept as one file.
+        guard values?.isRegularFile == true else { return nil }
+        if let type = UTType(filenameExtension: u.pathExtension.lowercased()), type.conforms(to: .image),
+           (Media.byteCount(u) ?? 0) <= 100 * 1024 * 1024, let d = try? Data(contentsOf: u), NSImage(data: d) != nil {
+            return .file(d, type: type.preferredMIMEType ?? "application/octet-stream", sourceUrl: nil)
+        }
+        return .localFile(u)
+    }
+
     static func resolve(_ s: ImageSource) async throws -> Asset {
         switch s {
+        case .localFile(let u):
+            guard let bytes = Media.byteCount(u) else { throw APIError(message: "Couldn’t read \(u.lastPathComponent).") }
+            if bytes > Media.maxBytes { throw APIError(message: "\(u.lastPathComponent) is larger than 2 GB.") }
+            if bytes == 0 { throw APIError(message: "\(u.lastPathComponent) is empty.") }
+            let video = Media.isVideo(u)
+            let size = video ? await Media.videoSize(u) : nil
+            var a = try await LibraryAPI.uploadFile(u, name: u.lastPathComponent, size: size)
+            // Its preview: a video's poster or the file's Quick Look picture (a file without one shows its icon).
+            if (a.kind == "video" || a.kind == "file"), a.thumb == nil {
+                let image = a.kind == "video" ? await Media.poster(u) : await Media.filePreview(u)
+                if let image, let data = Media.encode(image) { a.thumb = try? await LibraryAPI.putThumb(a.id, data) }
+            }
+            return a
         case .asset(let id): return try await LibraryAPI.asset(id)
         case .file(let d, let type, let src): return try await LibraryAPI.upload(d, type: type, sourceUrl: src)
         case .url(let u, let fallback):
@@ -153,6 +183,7 @@ extension AppModel {
         Task {
             var assets: [CanvasView.NewAsset] = []
             var failed = 0
+            var reasons: [String] = []
             await withTaskGroup(of: (Int, Result<Asset, Error>).self) { group in
                 for (i, s) in sources.enumerated() {
                     group.addTask { do { return (i, .success(try await Ingest.resolve(s))) } catch { return (i, .failure(error)) } }
@@ -161,14 +192,21 @@ extension AppModel {
                 for await (i, r) in group { results[i] = r }
                 for r in results {
                     switch r {
-                    case .success(let a)?: assets.append(.init(id: a.id, src: a.src, width: a.width, height: a.height, sourceUrl: a.sourceUrl))
-                    case .failure?: failed += 1
+                    case .success(let a)?:
+                        assets.append(.init(id: a.id, src: a.src, width: a.width, height: a.height, sourceUrl: a.sourceUrl,
+                                            kind: a.kind ?? "image", name: a.name, bytes: a.bytes, mime: a.mime, thumb: a.thumb))
+                    case .failure(let e)?:
+                        failed += 1
+                        if let m = (e as? APIError)?.message, m.contains("2 GB") || m.contains("empty") || m.contains("disk is full") { reasons.append(m) }
                     case nil: break
                     }
                 }
             }
             canvas.removePlaceholders(id: id)
-            if failed > 0 { toast(failed > 1 ? "Couldn’t add \(failed) images" : "Couldn’t add image", error: true) }
+            if failed > 0 {
+                let what = sources.contains { if case .localFile = $0 { return true }; return false } ? "files" : "images"
+                toast(reasons.count == failed && failed == 1 ? reasons[0] : failed > 1 ? "Couldn’t add \(failed) \(what)" : "Couldn’t add \(what == "files" ? "file" : "image")", error: true)
+            }
             // Another canvas may have been opened while uploading; the images go where they were added.
             guard !assets.isEmpty else { return }
             if canvas.store?.boardId == store.boardId {
@@ -204,21 +242,29 @@ extension AppModel {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
         panel.canChooseDirectories = false
-        panel.allowedContentTypes = [.image]
+        panel.treatsFilePackagesAsDirectories = false
+        panel.message = "Choose images, videos or files to add."
+        panel.prompt = "Add"
         panel.beginSheetModal(for: window) { [weak self] r in
             guard r == .OK, let self else { return }
-            let sources: [ImageSource] = panel.urls.compactMap { u in
-                guard let t = UTType(filenameExtension: u.pathExtension), let d = try? Data(contentsOf: u) else { return nil }
-                return .file(d, type: t.preferredMIMEType ?? "application/octet-stream", sourceUrl: nil)
-            }
+            let sources = panel.urls.compactMap(Ingest.fileSource)
+            if sources.count < panel.urls.count { self.toast(panel.urls.count - sources.count == 1 ? "A folder or package can’t be added" : "Folders and packages can’t be added", error: true) }
             self.ingest(sources, at: placement)
         }
     }
 
     /// ⌘C on images: the files themselves, plus HTML that Crunch reads back as the same images.
+    /// With videos or files among them: every one as a file (under its own name), for Finder and other apps.
     func copySelection(to pb: NSPasteboard = .general) {
         let sel = selectedItems.filter { !$0.isText && !$0.isLocked }.sorted { $0.z < $1.z }
         guard let last = sel.last else { return }
+        if sel.contains(where: { $0.isVideo || $0.isFile }) {
+            let urls = sel.compactMap { $0.isImage ? ImageStore.shared.fileURL($0.src) : Media.namedCopy($0) }
+            pb.clearContents()
+            pb.writeObjects(urls as [NSURL])
+            toast(sel.count > 1 ? "\(sel.count) copied" : "Copied")
+            return
+        }
         let html = sel.map { "<img src=\"\(CanvasAPI.origin.absoluteString)\($0.src)\" \(Ingest.assetAttr)=\"\($0.assetId)\">" }.joined()
         pb.clearContents()
         var types: [NSPasteboard.PasteboardType] = [.html]
@@ -235,6 +281,7 @@ extension AppModel {
     }
 
     func openImage(_ it: CanvasItem) {
+        if it.isVideo || it.isFile { return Media.open(it) }
         if let u = ImageStore.shared.fileURL(it.src) { NSWorkspace.shared.open(u) }
     }
 }

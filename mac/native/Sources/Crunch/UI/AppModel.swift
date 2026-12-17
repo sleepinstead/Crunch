@@ -94,6 +94,9 @@ final class AppModel: ObservableObject {
     private var updateTimer: Timer?
     @Published var menu: ContextMenuState?
     @Published var popover: String?  // add | shapes | background | zoom
+    /// Settings, open over the window, and its page and history.
+    @Published var settingsOpen = false
+    let settingsNav = SettingsNav(page: UserDefaults.standard.string(forKey: "crunch.settingsPage").flatMap(SettingsPage.init) ?? .general)
     /// Where a shape chosen in the picker goes (a right-click's point); nil: the middle of the view.
     var shapeAt: CGPoint?
 
@@ -551,7 +554,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Open the Settings window.
-    func openSettings(_ page: SettingsPage? = nil) { (NSApp.delegate as? AppDelegate)?.showSettings(page) }
+    func openSettings(_ page: SettingsPage? = nil) { showSettings(page) }
 
     /// Bring Crunch's own window forward (from Settings).
     func showMain() {

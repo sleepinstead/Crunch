@@ -6,7 +6,7 @@ import AppKit
 extension AppModel {
     /// A dialog or the tour is up: canvas shortcuts are off, Return and Escape belong to it.
     var modalOpen: Bool {
-        confirmDelete != nil || canvasDialog != nil || showKeys || urlDialog != nil || tour || trashConfirm != nil
+        confirmDelete != nil || canvasDialog != nil || showKeys || urlDialog != nil || tour || trashConfirm != nil || settingsOpen
     }
 
     /// The canvas's selection right now (the published copy follows it up to 0.1 s later).
@@ -34,6 +34,7 @@ extension AppModel {
         if trashConfirm != nil { trashConfirm = nil; return }
         if confirmDelete != nil { confirmDelete = nil; return }
         if canvasDialog != nil { canvasDialog = nil; return }
+        if settingsOpen { closeSettings(); return }
         if urlDialog != nil { urlDialog = nil; return }
         if showKeys { showKeys = false; return }
         if panel != nil { panel = nil; return }

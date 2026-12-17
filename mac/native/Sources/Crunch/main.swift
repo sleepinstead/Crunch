@@ -6,7 +6,6 @@ import AppKit
 final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     var window: MainWindow?
     let updater = Updater()
-    private(set) var settings: SettingsWindow?
     private var closing = false
     /// .crunch files opened before the window was ready.
     private var pendingImports: [URL] = []
@@ -64,7 +63,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// Crunch's window is closing: Settings goes with it.
     func mainWindowWillClose() {
         closing = true
-        settings?.window.close()
+        model?.settingsOpen = false
     }
 
     func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows flag: Bool) -> Bool {
@@ -100,7 +99,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let model, let action = item.action else { return false }
         // In Settings, commands for the board wait until Crunch's own window is in front.
-        if let s = settings?.window, s.isKeyWindow {
+        if model.settingsOpen {
             let anywhere: [Selector] = [#selector(showAbout(_:)), #selector(checkForUpdates(_:)), #selector(openSettings(_:)), #selector(revealLibrary(_:)), #selector(contact(_:))]
             return anywhere.contains(action)
         }
@@ -120,16 +119,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
 
     @objc func openSettings(_ sender: Any?) { showSettings(nil) }
 
-    /// Open the Settings window, or bring it forward.
-    func showSettings(_ page: SettingsPage?) {
-        guard let model else { return }
-        if let settings {
-            if let page { settings.nav.go(page) }
-        } else {
-            settings = SettingsWindow(model: model, page: page) { [weak self] in self?.settings = nil }
-        }
-        settings?.show()
-    }
+    /// Open Settings (over Crunch's window), or move it to a page.
+    func showSettings(_ page: SettingsPage?) { model?.showSettings(page) }
     @objc func showTrash(_ sender: Any?) { model?.toggle(panel: "trash") }
 
     @objc func checkForUpdates(_ sender: Any?) {

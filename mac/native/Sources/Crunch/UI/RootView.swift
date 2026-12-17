@@ -80,6 +80,7 @@ struct RootView: View {
                 .frame(width: g.size.width, height: g.size.height, alignment: .bottomTrailing)
 
                 popovers(in: g.size)
+                settingsLayer(in: g.size)
                 contextMenu(in: g.size)
                 dialogs(in: g.size)
                 // Over the dialogs: the new canvas popup has a colour of its own.
@@ -193,6 +194,23 @@ struct RootView: View {
     }
 
     // MARK: Dialogs
+
+    /// Settings, over a dimmed window (under Crunch's menus, so its dropdowns open over it).
+    @ViewBuilder private func settingsLayer(in size: CGSize) -> some View {
+        ZStack {
+            if model.settingsOpen {
+                Color.hex(0x0F0F0F, 0.28).ignoresSafeArea().chrome().accessibilityHidden(true)
+                    .onTapGesture { model.closeSettings() }
+                    .transition(.opacity)
+                // Rises into place as it opens; fades as it closes (only the panel moves, the dim stays put).
+                SettingsDialog(size: size).chrome()
+                    .transition(model.motion == 0 ? .opacity : .asymmetric(
+                        insertion: .opacity.combined(with: .scale(scale: 0.96)).combined(with: .offset(y: 10)),
+                        removal: .opacity.combined(with: .scale(scale: 0.98))))
+                    .frame(width: size.width, height: size.height)
+            }
+        }
+    }
 
     @ViewBuilder private func dialogs(in size: CGSize) -> some View {
         // Fades away as it closes (it rises into place itself as it opens).

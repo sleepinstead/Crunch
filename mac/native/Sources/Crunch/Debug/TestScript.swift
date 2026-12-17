@@ -46,7 +46,8 @@ enum TestScript {
 
     /// The window the steps act on: Crunch's, or Settings ("window settings").
     private static var useSettings = false
-    private static func target(_ w: MainWindow) -> NSWindow { useSettings ? (NSApp.delegate as? AppDelegate)?.settings?.window ?? w.window : w.window }
+    /// Settings is drawn in the main window now: every step acts there.
+    private static func target(_ w: MainWindow) -> NSWindow { w.window }
 
     private static func step(_ line: String, _ w: MainWindow) async {
         let parts = line.split(separator: " ", omittingEmptySubsequences: true).map(String.init)
@@ -241,7 +242,7 @@ enum TestScript {
         case "mac": NSApp.appearance = NSAppearance(named: arg == "light" ? .aqua : .darkAqua)
         case "colorpanel": print("COLORPANEL open=\(NSColorPanel.shared.isVisible)"); NSColorPanel.shared.color = NSColor(srgbRed: 1, green: 0.8, blue: 0, alpha: 1)
         case "bind": model.setShortcuts([(ShortcutCommand[arg], args.dropFirst(2).compactMap(KeyCombo.init(stored:)))])
-        case "closesettings": (NSApp.delegate as? AppDelegate)?.settings?.window.performClose(nil)
+        case "closesettings": model.closeSettings()
         case "closemain": w.window.performClose(nil)
         case "menukeys":
             func walk(_ m: NSMenu) { for i in m.items { if !i.keyEquivalent.isEmpty { print("MENUKEY \(i.title) \(KeyCombo.Mods(i.keyEquivalentModifierMask).symbols)\(i.keyEquivalent)") }; i.submenu.map(walk) } }
@@ -326,6 +327,7 @@ enum TestScript {
             "active": m.projects.firstIndex { $0.id == m.activeId } ?? -1,
             "items": m.items.count,
             "texts": m.items.filter(\.isText).count,
+            "settingsOpen": m.settingsOpen,
             "playing": m.canvas.live.values.compactMap { $0 as? VideoItemLayer }.filter(\.playing).count,
             "selection": m.selection.count,
             "selpos": m.items.filter { m.liveSelection.contains($0.id) }.map { "\(Int($0.x)),\(Int($0.y))" },

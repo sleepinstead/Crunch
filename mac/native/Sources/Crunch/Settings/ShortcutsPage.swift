@@ -5,6 +5,7 @@ import SwiftUI
 struct ShortcutsPage: View {
     @EnvironmentObject var model: AppModel
     @EnvironmentObject var nav: SettingsNav
+    @Environment(\.tone) private var t
     @State private var selected: String? = ShortcutCommand.all.first?.id
 
     private var groups: [(name: String, commands: [ShortcutCommand])] {
@@ -50,9 +51,9 @@ struct ShortcutsPage: View {
                 }
             }
             .frame(width: 290)
-            .background(.primary.opacity(0.035))
-            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).strokeBorder(.primary.opacity(0.06), lineWidth: 1))
+            .background(t.surfaceSunk)
+            .clipShape(RoundedRectangle(cornerRadius: Metric.Radius.panel, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: Metric.Radius.panel, style: .continuous).strokeBorder(t.border, lineWidth: 1))
 
             Group {
                 if let selected, let c = ShortcutCommand.byId[selected] { ShortcutDetail(command: c).id(selected) } else {
@@ -62,6 +63,7 @@ struct ShortcutsPage: View {
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
         .padding(20)
+        .buttonStyle(BtnStyle(kind: .secondary, small: true))
         .onChange(of: nav.query) { _ in keepSelection() }
         .onChange(of: nav.filter) { _ in keepSelection() }
     }
@@ -77,13 +79,13 @@ struct ShortcutsPage: View {
         return HStack {
             Text(c.title).lineLimit(1)
             Spacer(minLength: 8)
-            Text(model.settings.shortcuts.label(c.id) ?? "").foregroundStyle(on ? AnyShapeStyle(.white.opacity(0.85)) : AnyShapeStyle(.secondary)).monospacedDigit()
+            Text(model.settings.shortcuts.label(c.id) ?? "").font(.jakarta(TypeSize.body, 600)).foregroundStyle(on ? AnyShapeStyle(t.accentText.opacity(0.85)) : AnyShapeStyle(t.text3)).monospacedDigit()
         }
-        .foregroundStyle(on ? AnyShapeStyle(.white) : AnyShapeStyle(.primary))
+        .font(.jakarta(TypeSize.body, on ? 600 : 500))
+        .foregroundStyle(on ? AnyShapeStyle(t.accentText) : AnyShapeStyle(t.text))
         .padding(.vertical, 4)
-        // The chosen command stays clear while the keyboard is elsewhere (the list's own
-        // highlight fades to almost nothing then).
-        .listRowBackground(RoundedRectangle(cornerRadius: 5, style: .continuous).fill(Color(nsColor: .selectedContentBackgroundColor)).padding(.horizontal, 10).opacity(on ? 1 : 0))
+        // The chosen command, in Crunch's accent (clear while the keyboard is elsewhere too).
+        .listRowBackground(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .continuous).fill(t.accent).padding(.horizontal, 10).opacity(on ? 1 : 0))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(c.title)
         .accessibilityValue(model.settings.shortcuts.label(c.id) ?? "No shortcut")
@@ -105,8 +107,8 @@ private struct ShortcutDetail: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            Text(command.title).font(.title3.weight(.semibold)).accessibilityAddTraits(.isHeader)
-            Text(command.detail).foregroundStyle(.secondary).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
+            Text(command.title).font(.jakarta(TypeSize.display, 700)).accessibilityAddTraits(.isHeader)
+            Text(command.detail).font(.jakarta(TypeSize.body, 500)).foregroundStyle(.secondary).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 8) {
                 ForEach(Array(keys.enumerated()), id: \.offset) { i, k in field(i, k) }
@@ -124,9 +126,9 @@ private struct ShortcutDetail: View {
                 }
                 .padding(.top, 12)
             } else if let problem {
-                Text(problem).foregroundStyle(.red).font(.callout).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                Text(problem).foregroundStyle(.red).font(.jakarta(TypeSize.caption, 500)).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             } else if recording != nil {
-                Text("Press the new keys. Esc cancels.").foregroundStyle(.secondary).font(.callout).padding(.top, 10)
+                Text("Press the new keys. Esc cancels.").foregroundStyle(.secondary).font(.jakarta(TypeSize.caption, 500)).padding(.top, 10)
             }
 
             if clash == nil, recording == nil {
@@ -207,6 +209,7 @@ private struct ShortcutField: View {
     let clear: (() -> Void)?
     @State private var held = ""
     @State private var hover = false
+    @Environment(\.tone) private var t
 
     private var text: String {
         if recording { return held.isEmpty ? "Press keys…" : held }
@@ -216,18 +219,18 @@ private struct ShortcutField: View {
     var body: some View {
         Button { if recording { cancel() } else { start() } } label: {
             Text(text)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(recording || key == nil ? .secondary : .primary)
-                .frame(maxWidth: .infinity).frame(height: 30)
-                .background(RoundedRectangle(cornerRadius: 7, style: .continuous).fill(.quaternary.opacity(hover || recording ? 0.9 : 0.6)))
-                .overlay(RoundedRectangle(cornerRadius: 7, style: .continuous).strokeBorder(.tint, lineWidth: 2).opacity(recording ? 1 : 0))
+                .font(.jakarta(TypeSize.emphasis, 600))
+                .foregroundStyle(recording || key == nil ? t.text3 : t.text)
+                .frame(maxWidth: .infinity).frame(height: 34)
+                .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .continuous).fill(hover || recording ? t.surfaceHover : t.surfaceSunk))
+                .overlay(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .continuous).strokeBorder(t.accent, lineWidth: 2).opacity(recording ? 1 : 0))
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .overlay(alignment: .trailing) {
             if let clear, !recording {
-                Button(action: clear) { Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary).padding(8).contentShape(Rectangle()) }
-                    .buttonStyle(.plain)
+                Button(action: clear) { Icon("X", size: 13).foregroundStyle(t.text3).padding(9).contentShape(Rectangle()) }
+                    .buttonStyle(Plain(radius: 6))
                     .opacity(hover ? 1 : 0)
                     .help("Remove this shortcut")
                     .accessibilityLabel("Remove \(key?.label ?? "shortcut")")

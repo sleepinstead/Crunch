@@ -58,12 +58,14 @@ struct SettingsEntry: Identifiable, Hashable {
 /// The search at the top of the Settings sidebar: the Mac's own search field, as in System Settings.
 struct SettingsSearchField: NSViewRepresentable {
     @Binding var text: String
+    var placeholder = "Search"
+    var large = true
 
     func makeNSView(context: Context) -> NSSearchField {
         let f = NSSearchField()
-        f.placeholderString = "Search"
-        f.controlSize = .large
-        f.font = .systemFont(ofSize: NSFont.systemFontSize(for: .large))
+        f.placeholderString = placeholder
+        f.controlSize = large ? .large : .regular
+        f.font = .systemFont(ofSize: NSFont.systemFontSize(for: large ? .large : .regular))
         f.sendsSearchStringImmediately = true
         f.delegate = context.coordinator
         f.setAccessibilityLabel("Search settings")

@@ -41,6 +41,10 @@ final class SettingsNav: ObservableObject {
     /// The sidebar's search (every setting), and the row it last took you to.
     @Published var find = ""
     @Published var highlight: String?
+    /// The licence or acknowledgements, open over Settings.
+    @Published var legal: LegalText?
+    /// Asking before every shortcut goes back to its default.
+    @Published var confirmRestore = false
 
     /// A search result: its page, its row flashing for a moment.
     func open(_ e: SettingsEntry) {

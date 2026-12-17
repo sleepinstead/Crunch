@@ -243,6 +243,7 @@ enum TestScript {
         case "colorpanel": print("COLORPANEL open=\(NSColorPanel.shared.isVisible)"); NSColorPanel.shared.color = NSColor(srgbRed: 1, green: 0.8, blue: 0, alpha: 1)
         case "bind": model.setShortcuts([(ShortcutCommand[arg], args.dropFirst(2).compactMap(KeyCombo.init(stored:)))])
         case "closesettings": model.closeSettings()
+        case "legal": model.settingsNav.legal = LegalText(rawValue: arg)  // legal licence|notices: the panel over Settings
         case "closemain": w.window.performClose(nil)
         case "menukeys":
             func walk(_ m: NSMenu) { for i in m.items { if !i.keyEquivalent.isEmpty { print("MENUKEY \(i.title) \(KeyCombo.Mods(i.keyEquivalentModifierMask).symbols)\(i.keyEquivalent)") }; i.submenu.map(walk) } }

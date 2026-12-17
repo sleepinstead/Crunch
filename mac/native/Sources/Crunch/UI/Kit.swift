@@ -320,7 +320,8 @@ struct MenuEntry: Identifiable {
 struct MenuList: View {
     let entries: [MenuEntry]
     let onClose: () -> Void
-    var minWidth: CGFloat = 220
+    /// Menus are as wide as their longest row, and never narrower than this.
+    var minWidth: CGFloat = 140
     @Environment(\.tone) private var t
 
     // Base UI Menu: ↑ ↓ move the highlight (and the pointer moves it too), Home / End, typing

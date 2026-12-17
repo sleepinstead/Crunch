@@ -32,22 +32,24 @@ struct ShortcutsPage: View {
             Group {
                 if groups.isEmpty {
                     Text(nav.query.isEmpty ? "No shortcuts here." : "No shortcuts match “\(nav.query)”.")
-                        .foregroundStyle(.secondary).multilineTextAlignment(.center).padding(20)
+                        .foregroundStyle(t.text3).multilineTextAlignment(.center).padding(20)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    List(selection: $selected) {
-                        // Headings are rows too (untagged, so they can't be chosen): real section
-                        // headers stick to the top under a dark bar.
-                        ForEach(Array(groups.enumerated()), id: \.offset) { i, g in
-                            Text(g.name).font(.subheadline.weight(.semibold)).foregroundStyle(.secondary)
-                                .padding(.top, i == 0 ? 2 : 14).padding(.bottom, 2)
-                                .accessibilityAddTraits(.isHeader)
-                                .listRowSeparator(.hidden, edges: .top)
-                            ForEach(g.commands) { c in row(c).tag(Optional(c.id)) }
+                    // Crunch's own list: group names, then rows; ↑ and ↓ move through them.
+                    ScrollViewReader { proxy in
+                        ScrollView {
+                            LazyVStack(alignment: .leading, spacing: 1) {
+                                ForEach(Array(groups.enumerated()), id: \.offset) { i, g in
+                                    Text(g.name).font(.jakarta(TypeSize.caption, 600)).foregroundStyle(t.text3)
+                                        .padding(.horizontal, 10).padding(.top, i == 0 ? 4 : 14).padding(.bottom, 4)
+                                        .accessibilityAddTraits(.isHeader)
+                                    ForEach(g.commands) { c in row(c).id(c.id) }
+                                }
+                            }
+                            .padding(8)
                         }
+                        .onChange(of: selected) { id in if let id { withAnimation(.easeOut(duration: 0.15)) { proxy.scrollTo(id) } } }
                     }
-                    .listStyle(.inset)
-                    .scrollContentBackground(.hidden)
                 }
             }
             .frame(width: 290)
@@ -57,7 +59,7 @@ struct ShortcutsPage: View {
 
             Group {
                 if let selected, let c = ShortcutCommand.byId[selected] { ShortcutDetail(command: c).id(selected) } else {
-                    Text("Choose a command to change its shortcut.").foregroundStyle(.secondary)
+                    Text("Choose a command to change its shortcut.").foregroundStyle(t.text3)
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -76,24 +78,29 @@ struct ShortcutsPage: View {
 
     private func row(_ c: ShortcutCommand) -> some View {
         let on = selected == c.id
-        return HStack {
-            Text(c.title).lineLimit(1)
-            Spacer(minLength: 8)
-            Text(model.settings.shortcuts.label(c.id) ?? "").font(.jakarta(TypeSize.body, 600)).foregroundStyle(on ? AnyShapeStyle(t.accentText.opacity(0.85)) : AnyShapeStyle(t.text3)).monospacedDigit()
+        return Button { selected = c.id } label: {
+            HStack {
+                Text(c.title).lineLimit(1)
+                Spacer(minLength: 8)
+                Text(model.settings.shortcuts.label(c.id) ?? "").font(.jakarta(TypeSize.body, 600)).foregroundStyle(on ? t.accentText.opacity(0.85) : t.text3).monospacedDigit()
+            }
+            .font(.jakarta(TypeSize.body, on ? 600 : 500))
+            .foregroundStyle(on ? t.accentText : t.text)
+            .padding(.horizontal, 10).frame(height: 30)
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .continuous).fill(on ? t.accent : .clear))
+            .contentShape(Rectangle())
         }
-        .font(.jakarta(TypeSize.body, on ? 600 : 500))
-        .foregroundStyle(on ? AnyShapeStyle(t.accentText) : AnyShapeStyle(t.text))
-        .padding(.vertical, 4)
-        // The chosen command, in Crunch's accent (clear while the keyboard is elsewhere too).
-        .listRowBackground(RoundedRectangle(cornerRadius: Metric.Radius.field, style: .continuous).fill(t.accent).padding(.horizontal, 10).opacity(on ? 1 : 0))
+        .buttonStyle(Plain(radius: Metric.Radius.field, group: "shortcut-commands", selectsOnFocus: true, selected: on, ring: false))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel(c.title)
         .accessibilityValue(model.settings.shortcuts.label(c.id) ?? "No shortcut")
+        .accessibilityAddTraits(on ? .isSelected : [])
     }
 }
 
 /// One command: its shortcuts, each changed by clicking it and pressing the new keys.
 private struct ShortcutDetail: View {
+    @Environment(\.tone) private var t
     let command: ShortcutCommand
     @EnvironmentObject var model: AppModel
     /// Which of its shortcuts is being recorded (one past the last: a new one).
@@ -108,7 +115,7 @@ private struct ShortcutDetail: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text(command.title).font(.jakarta(TypeSize.display, 700)).accessibilityAddTraits(.isHeader)
-            Text(command.detail).font(.jakarta(TypeSize.body, 500)).foregroundStyle(.secondary).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
+            Text(command.detail).font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text3).padding(.top, 4).fixedSize(horizontal: false, vertical: true)
 
             VStack(spacing: 8) {
                 ForEach(Array(keys.enumerated()), id: \.offset) { i, k in field(i, k) }
@@ -126,9 +133,9 @@ private struct ShortcutDetail: View {
                 }
                 .padding(.top, 12)
             } else if let problem {
-                Text(problem).foregroundStyle(.red).font(.jakarta(TypeSize.caption, 500)).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
+                Text(problem).foregroundStyle(t.danger).font(.jakarta(TypeSize.caption, 500)).fixedSize(horizontal: false, vertical: true).padding(.top, 10)
             } else if recording != nil {
-                Text("Press the new keys. Esc cancels.").foregroundStyle(.secondary).font(.jakarta(TypeSize.caption, 500)).padding(.top, 10)
+                Text("Press the new keys. Esc cancels.").foregroundStyle(t.text3).font(.jakarta(TypeSize.caption, 500)).padding(.top, 10)
             }
 
             if clash == nil, recording == nil {
@@ -232,7 +239,7 @@ private struct ShortcutField: View {
                 Button(action: clear) { Icon("X", size: 13).foregroundStyle(t.text3).padding(9).contentShape(Rectangle()) }
                     .buttonStyle(Plain(radius: 6))
                     .opacity(hover ? 1 : 0)
-                    .help("Remove this shortcut")
+                    .tooltip("Remove this shortcut")
                     .accessibilityLabel("Remove \(key?.label ?? "shortcut")")
             }
         }

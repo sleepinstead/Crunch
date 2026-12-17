@@ -242,39 +242,46 @@ struct FillRow: View {
     @ObservedObject private var fills = FillCenter.shared
     @State private var hex = ""
     @State private var hover = false
+    @State private var boxHover = false
     @State private var chipFrame: CGRect = .zero
     @FocusState private var focused: Bool
 
     private var open: Bool { fills.popup?.id == id }
 
     var body: some View {
-        HStack(spacing: 8) {
+        // The same gap either side of the colour (the sidebar's row puts 6 before it).
+        HStack(spacing: 6) {
             Button {
                 if open { fills.close() } else {
                     fills.popup = .init(id: id, anchor: chipFrame, host: host, title: title, swatches: swatches, allowAuto: allowAuto,
                                         value: color ?? autoColor, isAuto: allowAuto && color == nil && !mixed, onPreview: onPreview, onCommit: onCommit)
                 }
             } label: {
+                // As in Settings: the colour inside a spectrum ring.
                 ZStack {
                     if mixed {
-                        AngularGradient(colors: [.hex(0xE03E3E), .hex(0xDFAB01), .hex(0x0F7B6C), .hex(0x2383E2), .hex(0x9065B0), .hex(0xE03E3E)], center: .center)
+                        Circle().fill(AngularGradient(colors: [.hex(0xE03E3E), .hex(0xDFAB01), .hex(0x0F7B6C), .hex(0x2383E2), .hex(0x9065B0), .hex(0xE03E3E)], center: .center))
                     } else {
-                        Color.hex(color ?? autoColor)
+                        Circle().fill(Color.hex(color ?? autoColor))
                     }
                 }
-                .frame(width: 20, height: 20)
-                // Inside a box: a rounded square, following the box's own corners.
-                .clipShape(RoundedRectangle(cornerRadius: 5))
-                .insetRing(Color(white: 0.5, opacity: 0.4), radius: 5)
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(open ? t.accent : .clear, lineWidth: 2).padding(-2))
+                .overlay(Circle().strokeBorder(Color(white: 0.5, opacity: 0.35), lineWidth: 0.5))
+                .padding(3.5)
+                .overlay(Circle().strokeBorder(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center), lineWidth: 2.5))
+                .frame(width: 24, height: 24)
+                .scaleEffect(hover || open ? 1.08 : 1)
+                .animation(.easeOut(duration: 0.12), value: hover || open)
+                .contentShape(Circle())
             }
-            .buttonStyle(Plain(radius: 5, label: title))
+            .buttonStyle(Plain(radius: 12, label: title))
+            .onHover { hover = $0 }
             .accessibilityLabel(title)
             .accessibilityValue(mixed ? "Mixed" : color ?? "Auto")
-            .padding(.leading, 3)
             .background(GeometryReader { g in Color.clear.onAppear { chipFrame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { chipFrame = $0 } })
             .tooltip("Color")
 
+            // The hex value (and Auto) in a box of its own, beside the colour.
+            HStack(spacing: 8) {
             TextField(mixed ? "Mixed" : "Auto", text: $hex)
                 .textFieldStyle(.plain)
                 .font(.jakarta(TypeSize.body, 400, tabular: true))
@@ -296,12 +303,13 @@ struct FillRow: View {
                     Text("Auto").font(.jakarta(TypeSize.micro, 500)).foregroundStyle(t.text3).padding(.horizontal, 7).frame(height: Metric.chip)
                 }
             }
+            }
+            .padding(.leading, 9).padding(.trailing, 4)
+            .frame(height: Metric.small)
+            .background(RoundedRectangle(cornerRadius: Metric.Radius.field).fill(t.surfaceSunk))
+            .insetRing(focused || boxHover ? t.border : .clear, radius: Metric.Radius.field)
+            .onHover { boxHover = $0 }
         }
-        .padding(.horizontal, 4)
-        .frame(height: Metric.small)
-        .background(RoundedRectangle(cornerRadius: Metric.Radius.field).fill(t.surfaceSunk))
-        .insetRing(focused || hover ? t.border : .clear, radius: Metric.Radius.field)
-        .onHover { hover = $0 }
         .onAppear(perform: resetHex)
         // onChange runs with this view's previous values: use the new one it passes in.
         .onChange(of: color) { c in resetHex(color: c, mixed: mixed) }

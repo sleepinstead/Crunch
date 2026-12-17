@@ -106,7 +106,7 @@ struct AddMenu: View {
             MenuEntry(label: "Upload files…", icon: "Upload", shortcut: model.key("addImages")) { model.chooseUpload(at: .center) },
             MenuEntry(label: "Add from URL…", icon: "Link2", shortcut: model.key("addFromURL")) { model.urlDialog = .center },
             MenuEntry(label: "Paste", icon: "ClipboardPaste", shortcut: "⌘V") { model.paste(at: .center) },
-        ], onClose: { model.popover = nil }, minWidth: 200)
+        ], onClose: { model.popover = nil }, minWidth: 0)
     }
 }
 

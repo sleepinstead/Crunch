@@ -143,7 +143,7 @@ struct GeneralPage: View {
     @EnvironmentObject var model: AppModel
     @State private var status: String?
     @State private var checking = false
-    @State private var legal: LegalText?
+    @EnvironmentObject private var nav: SettingsNav
 
     var body: some View {
         SettingsForm {
@@ -163,7 +163,7 @@ struct GeneralPage: View {
             }
             SettingsSection("Help") {
                 SettingsRow(label: SettingsLabel("Welcome tour", "Pasting, snapping, groups and canvases.", "sparkles", .orange)) {
-                    Button("Show Tour") { model.showMain(); model.panel = nil; model.tour = true }
+                    Button("Show Tour") { model.closeSettings(); model.showMain(); model.panel = nil; model.tour = true }
                 }
                 SettingsRow(label: SettingsLabel("Contact", "Ask, report a bug or share an idea.", "envelope.fill", .green)) {
                     Button("Contact Crunch") { openContact() }
@@ -171,14 +171,13 @@ struct GeneralPage: View {
             }
             SettingsSection("Legal") {
                 SettingsRow(label: SettingsLabel("Licence", "Crunch is free and open source, under the MIT License.", "doc.text.fill", .gray)) {
-                    Button("Show Licence") { legal = .licence }
+                    Button("Show Licence") { nav.legal = .licence }
                 }
                 SettingsRow(label: SettingsLabel("Acknowledgements", "Fonts, icons, illustrations and libraries Crunch is built with.", "heart.text.square.fill", .pink)) {
-                    Button("Show Acknowledgements") { legal = .notices }
+                    Button("Show Acknowledgements") { nav.legal = .notices }
                 }
             }
         }
-        .sheet(item: $legal) { LegalSheet(text: $0) }
     }
 
     private func check() {
@@ -192,6 +191,7 @@ struct GeneralPage: View {
                     if let info = v as? [String: Any], let version = info["version"] as? String {
                         // The update card is in Crunch's own window.
                         model.panel = nil
+                        model.closeSettings()
                         model.found(update: version, asked: true)
                         model.showMain()
                     } else { status = "You have the newest version." }
@@ -267,6 +267,7 @@ private struct ThemePicker: View {
 
 private struct AccentPicker: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
     private static let presets: [(String, String)] = [("", "Crunch Blue"), ("#8B5CF6", "Purple"), ("#EC4899", "Pink"), ("#EF4444", "Red"), ("#F97316", "Orange"), ("#16A34A", "Green"), ("#78716C", "Graphite")]
 
     var body: some View {
@@ -282,12 +283,12 @@ private struct AccentPicker: View {
                         .padding(2)
                         .contentShape(Circle())
                 }
-                .buttonStyle(.plain)
-                .help(name)
+                .buttonStyle(Plain(radius: 11))
+                .tooltip(name)
                 .accessibilityLabel(name)
                 .accessibilityAddTraits(on ? [.isSelected] : [])
             }
-            Divider().frame(height: 16).padding(.horizontal, 2)
+            Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 3)
             CircleWell(label: "Custom accent color", hex: now.isEmpty ? "#2383E2" : now) { hex in
                 if hex != model.settings.accent { model.changeLive("accent", hex) { $0.accent = hex } }
             }
@@ -295,84 +296,36 @@ private struct AccentPicker: View {
     }
 }
 
-/// A round colour well: the colour inside a spectrum ring. Opens the system's colour panel.
+/// A round colour well: the colour inside a spectrum ring. Opens Crunch's colour picker beside it.
 private struct CircleWell: View {
     let label: String
     let hex: String
     let onChange: (String) -> Void
+    @ObservedObject private var fills = FillCenter.shared
+    @State private var frame: CGRect = .zero
+    @State private var hover = false
 
     var body: some View {
-        Well(label: label, hex: hex, onChange: onChange)
-            .frame(width: 22, height: 22)
-            .help("Choose any color")
-    }
-
-    private struct Well: NSViewRepresentable {
-        let label: String
-        let hex: String
-        let onChange: (String) -> Void
-
-        func makeNSView(context: Context) -> RoundWell {
-            let w = RoundWell(frame: CGRect(x: 0, y: 0, width: 22, height: 22))
-            w.isBordered = false
-            w.target = context.coordinator
-            w.action = #selector(Coordinator.changed(_:))
-            w.setAccessibilityLabel(label)
-            return w
+        let open = fills.popup?.id == "settings-\(label)"
+        Button {
+            if open { fills.close() } else {
+                fills.popup = .init(id: "settings-\(label)", anchor: frame, host: frame, title: label, swatches: [], allowAuto: false,
+                                    value: hex, isAuto: false, onPreview: onChange, onCommit: { if let h = $0 { onChange(h) } })
+            }
+        } label: {
+            Circle().fill(Color.hex(hex))
+                .padding(3.5)
+                .overlay(Circle().strokeBorder(AngularGradient(colors: [.red, .yellow, .green, .cyan, .blue, .purple, .red], center: .center), lineWidth: 2.5))
+                .frame(width: 24, height: 24)
+                .scaleEffect(hover || open ? 1.08 : 1)
+                .animation(.easeOut(duration: 0.12), value: hover)
+                .contentShape(Circle())
         }
-        func updateNSView(_ w: RoundWell, context: Context) {
-            context.coordinator.onChange = onChange
-            if let c = NSColor(cgColor: Colors.cg(hex)), w.color.hexString != c.hexString { w.color = c }
-        }
-        func makeCoordinator() -> Coordinator { Coordinator() }
-
-        final class Coordinator: NSObject {
-            var onChange: (String) -> Void = { _ in }
-            @objc func changed(_ w: NSColorWell) { if let hex = w.color.hexString { onChange(hex) } }
-        }
-    }
-}
-
-private final class RoundWell: NSColorWell {
-    override var intrinsicContentSize: NSSize { NSSize(width: 22, height: 22) }
-    override var wantsUpdateLayer: Bool { false }
-    override var color: NSColor { didSet { needsDisplay = true } }
-    override var focusRingMaskBounds: NSRect { bounds }
-    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
-    override func mouseDown(with event: NSEvent) { open() }
-    override func accessibilityPerformPress() -> Bool { open(); return true }
-    override func keyDown(with event: NSEvent) { if event.keyCode == 49 { open() } else { super.keyDown(with: event) } }
-    private func open() {
-        activate(true)
-        NSColorPanel.shared.showsAlpha = false
-        NSColorPanel.shared.orderFront(nil)
-    }
-    override func drawFocusRingMask() { NSBezierPath(ovalIn: bounds).fill() }
-    override func draw(_ dirtyRect: NSRect) {
-        guard let ctx = NSGraphicsContext.current?.cgContext else { return }
-        let r = bounds.insetBy(dx: 1, dy: 1)
-        ctx.setLineWidth(2)
-        let c = CGPoint(x: r.midX, y: r.midY), steps = 60
-        for i in 0..<steps {
-            let from = CGFloat(i) / CGFloat(steps) * 2 * .pi
-            ctx.setStrokeColor(NSColor(hue: CGFloat(i) / CGFloat(steps), saturation: 0.75, brightness: 0.95, alpha: 1).cgColor)
-            ctx.addArc(center: c, radius: r.width / 2 - 1, startAngle: from, endAngle: from + 2 * .pi / CGFloat(steps) + 0.02, clockwise: false)
-            ctx.strokePath()
-        }
-        let inner = r.insetBy(dx: 3.5, dy: 3.5)
-        ctx.setFillColor(color.cgColor)
-        ctx.fillEllipse(in: inner)
-        ctx.setStrokeColor(NSColor.gray.withAlphaComponent(0.4).cgColor)
-        ctx.setLineWidth(0.5)
-        ctx.strokeEllipse(in: inner.insetBy(dx: 0.25, dy: 0.25))
-    }
-}
-
-private extension NSColor {
-    var hexString: String? {
-        guard let c = usingColorSpace(.sRGB) else { return nil }
-        func v(_ x: CGFloat) -> Int { Int((min(1, max(0, x)) * 255).rounded()) }
-        return String(format: "#%02X%02X%02X", v(c.redComponent), v(c.greenComponent), v(c.blueComponent))
+        .buttonStyle(Plain(radius: 12, label: label))
+        .onHover { hover = $0 }
+        .background(GeometryReader { g in Color.clear.onAppear { frame = g.frame(in: .named("root")) }.onChange(of: g.frame(in: .named("root"))) { frame = $0 } })
+        .accessibilityLabel(label)
+        .accessibilityValue(hex)
     }
 }
 
@@ -380,6 +333,7 @@ private extension NSColor {
 
 struct CanvasPage: View {
     @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
 
     var body: some View {
         SettingsForm {
@@ -408,11 +362,11 @@ struct CanvasPage: View {
                                     .overlay(Circle().fill(Colors.isDark(c) ? .white : .black).frame(width: 5.5, height: 5.5).opacity(on ? 1 : 0))
                                     .padding(2).contentShape(Circle())
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(Plain(radius: 11))
                             .accessibilityLabel(c == "#FFFFFF" ? "White" : "Black")
                             .accessibilityAddTraits(on ? [.isSelected] : [])
                         }
-                        Divider().frame(height: 16).padding(.horizontal, 2)
+                        Rectangle().fill(t.border).frame(width: 1, height: 16).padding(.horizontal, 3)
                         CircleWell(label: "Background", hex: model.settings.newColor) { hex in
                             if hex != model.settings.newColor { model.changeLive("newColor", hex) { $0.newColor = hex } }
                         }
@@ -490,35 +444,59 @@ enum LegalText: String, Identifiable {
     }
 }
 
-private struct LegalSheet: View {
+/// The licence or the acknowledgements, in a Crunch panel over Settings.
+struct LegalPanel: View {
     let text: LegalText
-    @Environment(\.dismiss) private var dismiss
+    let close: () -> Void
+    @Environment(\.tone) private var t
     var body: some View {
         VStack(spacing: 0) {
-            Text(text.title).font(.headline).padding(.vertical, 12)
-            Divider()
-            LegalTextView(string: text.body)
-            Divider()
-            HStack { Spacer(); Button("Done") { dismiss() }.keyboardShortcut(.defaultAction) }.padding(12)
+            HStack {
+                Text(text.title).font(.jakarta(TypeSize.display, 700)).kerning(-0.3).accessibilityAddTraits(.isHeader)
+                Spacer()
+            }
+            .padding(.horizontal, 22).frame(height: 60)
+            Rectangle().fill(t.border).frame(height: 1)
+            LegalTextView(string: text.body, color: NSColor(t.text2))
+            Rectangle().fill(t.border).frame(height: 1)
+            HStack {
+                Spacer()
+                Button("Done", action: close).buttonStyle(BtnStyle(kind: .primary)).keyboardShortcut(.defaultAction)
+            }
+            .padding(.horizontal, 18).frame(height: 60)
         }
-        .frame(width: 600, height: 520)
+        .frame(width: 620, height: 520)
+        .background(RoundedRectangle(cornerRadius: Metric.Radius.sheet, style: .continuous).fill(t.surface))
+        .clipShape(RoundedRectangle(cornerRadius: Metric.Radius.sheet, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: Metric.Radius.sheet, style: .continuous).strokeBorder(t.border, lineWidth: 1))
+        .elevation(.popup, t, radius: Metric.Radius.sheet)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(text.title)
+        .focusScope("legal", onEscape: close)
     }
 }
 
-/// Plain selectable text; AppKit, since the acknowledgements run to thousands of lines.
+/// Plain selectable text in Crunch's type; AppKit, since the acknowledgements run to thousands of lines.
 private struct LegalTextView: NSViewRepresentable {
     let string: String
+    let color: NSColor
     func makeNSView(context: Context) -> NSScrollView {
         let v = NSTextView.scrollableTextView()
         let t = v.documentView as! NSTextView
         t.isEditable = false
         t.isSelectable = true
         t.drawsBackground = false
-        t.textContainerInset = NSSize(width: 16, height: 14)
-        t.font = .systemFont(ofSize: 12)
-        t.textColor = .labelColor
+        t.textContainerInset = NSSize(width: 18, height: 16)
+        t.font = Fonts.text(size: 12.5, weight: 500, family: nil) as NSFont
+        t.textColor = color
+        let para = NSMutableParagraphStyle()
+        para.lineSpacing = 3
+        t.defaultParagraphStyle = para
         t.string = string
+        t.textStorage?.addAttributes([.paragraphStyle: para, .font: Fonts.text(size: 12.5, weight: 500, family: nil) as NSFont, .foregroundColor: color],
+                                     range: NSRange(location: 0, length: (string as NSString).length))
         v.drawsBackground = false
+        v.scrollerStyle = .overlay
         return v
     }
     func updateNSView(_ v: NSScrollView, context: Context) {}

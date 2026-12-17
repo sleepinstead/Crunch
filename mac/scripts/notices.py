@@ -5,7 +5,7 @@ import json, os, re, subprocess, sys
 
 root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 res = os.path.join(root, "native", "Resources")
-rule = "\n" + "─" * 60 + "\n\n"
+rule = "\n" + "─" * 36 + "\n\n"
 out = []
 
 def section(title, body):

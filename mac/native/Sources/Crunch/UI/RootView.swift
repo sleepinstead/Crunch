@@ -176,7 +176,7 @@ struct RootView: View {
         ZStack(alignment: .topLeading) {
             if let m = model.menu {
                 dismissLayer { model.menu = nil }
-                MenuList(entries: Menus.entries(for: m, model: model), onClose: { model.menu = nil }, minWidth: m.kind == "card" ? 144 : 220)
+                MenuList(entries: Menus.entries(for: m, model: model), onClose: { model.menu = nil }, minWidth: m.kind == "custom" ? 0 : m.kind == "card" ? 144 : 168)
                     .chrome()
                     .layoutPlaced(ClampedAt(point: m.point), size: size)
                     .transition(popup(from: m.point, in: size))
@@ -205,7 +205,7 @@ struct RootView: View {
                 // Rises into place as it opens; fades as it closes (only the panel moves, the dim stays put).
                 SettingsDialog(size: size).chrome()
                     .transition(model.motion == 0 ? .opacity : .asymmetric(
-                        insertion: .opacity.combined(with: .scale(scale: 0.96)).combined(with: .offset(y: 10)),
+                        insertion: .modifier(active: Arrive(amount: 1), identity: Arrive(amount: 0)),
                         removal: .opacity.combined(with: .scale(scale: 0.98))))
                     .frame(width: size.width, height: size.height)
             }
@@ -247,6 +247,18 @@ struct RootView: View {
 
     /// A click on the dim backdrop: closes the dialog, as Escape does.
     private func closeTopDialog() { model.escape() }
+}
+
+/// How Settings arrives: from a little smaller, lower and out of focus, to sharp and in place.
+private struct Arrive: ViewModifier {
+    let amount: Double
+    func body(content: Content) -> some View {
+        content
+            .scaleEffect(1 - 0.06 * amount, anchor: UnitPoint(x: 0.5, y: 0.6))
+            .offset(y: 16 * amount)
+            .blur(radius: 10 * amount)
+            .opacity(1 - amount)
+    }
 }
 
 extension View {

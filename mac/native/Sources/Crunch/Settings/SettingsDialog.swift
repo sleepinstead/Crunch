@@ -7,14 +7,17 @@ import SwiftUI
 extension AppModel {
     /// Open Settings (on a page), or move it to that page.
     func showSettings(_ page: SettingsPage? = nil) {
+        if presenting { endPresent() }
         showMain()
         if let page { settingsNav.go(page) }
         menu = nil
         popover = nil
-        withAnimation(motion == 0 ? .easeOut(duration: 0.12) : .spring(response: 0.34 * motion, dampingFraction: 0.86)) { settingsOpen = true }
+        // A soft spring: quick to arrive, settling without a bounce.
+        withAnimation(motion == 0 ? .easeOut(duration: 0.12) : .spring(response: 0.42 * motion, dampingFraction: 0.82)) { settingsOpen = true }
     }
 
     func closeSettings() {
+        FillCenter.shared.close()
         if NSColorPanel.sharedColorPanelExists { NSColorPanel.shared.orderOut(nil) }
         // A field being typed in saves first.
         window?.makeFirstResponder(nil)
@@ -51,6 +54,39 @@ struct SettingsDialog: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Settings")
         .focusScope("settings", onEscape: { model.closeSettings() })
+        // The licence and acknowledgements: a panel over Settings, Settings dimmed behind it.
+        .overlay { LegalLayer().environmentObject(nav) }
+    }
+}
+
+/// The licence or acknowledgements over Settings (watching the page state itself, so it opens at once).
+private struct LegalLayer: View {
+    @EnvironmentObject var nav: SettingsNav
+    @EnvironmentObject var model: AppModel
+    @Environment(\.tone) private var t
+    var body: some View {
+        ZStack {
+            if nav.confirmRestore {
+                RoundedRectangle(cornerRadius: Metric.Radius.sheet, style: .continuous).fill(Color.black.opacity(0.18))
+                    .onTapGesture { nav.confirmRestore = false }
+                    .transition(.opacity)
+                ConfirmDialog(title: "Restore all shortcuts?", text: "Every shortcut you changed goes back to what Crunch came with.",
+                              confirm: "Restore defaults", onConfirm: {
+                                  model.setShortcuts(ShortcutCommand.all.filter(model.settings.shortcuts.isCustom).map { ($0, $0.defaults) })
+                              }, onClose: { nav.confirmRestore = false })
+                    .focusScope("restore", onEscape: { nav.confirmRestore = false })
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            } else if let l = nav.legal {
+                RoundedRectangle(cornerRadius: Metric.Radius.sheet, style: .continuous).fill(Color.black.opacity(0.18))
+                    .onTapGesture { nav.legal = nil }
+                    .transition(.opacity)
+                LegalPanel(text: l) { nav.legal = nil }
+                    .id(l)
+                    .transition(.opacity.combined(with: .scale(scale: 0.97)))
+            }
+        }
+        .animation(.easeOut(duration: 0.18), value: nav.legal)
+        .animation(.easeOut(duration: 0.18), value: nav.confirmRestore)
     }
 }
 
@@ -179,18 +215,7 @@ private struct SettingsMain: View {
         }
     }
 
-    private func restoreAll() {
-        guard let w = model.window else { return }
-        let alert = NSAlert()
-        alert.messageText = "Restore all shortcuts to their defaults?"
-        alert.informativeText = "Every shortcut you changed goes back to what Crunch came with."
-        alert.addButton(withTitle: "Restore Defaults")
-        alert.addButton(withTitle: "Cancel")
-        alert.beginSheetModal(for: w) { r in
-            guard r == .alertFirstButtonReturn else { return }
-            model.setShortcuts(ShortcutCommand.all.filter(model.settings.shortcuts.isCustom).map { ($0, $0.defaults) })
-        }
-    }
+    private func restoreAll() { nav.confirmRestore = true }
 }
 
 private struct SettingsContent: View {

@@ -68,7 +68,7 @@ struct Icon: View {
         "ChevronRight": "chevron.right",
         "ChevronDown": "chevron.down",
         "Check": "checkmark",
-        "Grid3x3": "square.grid.3x3",
+        "Grid3x3": "squareshape.split.3x3",
         "Grip": "circle.grid.3x3.fill",
         "Keyboard": "keyboard",
         "Settings": "gearshape",

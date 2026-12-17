@@ -37,7 +37,7 @@ struct Icon: View {
     /// Which symbols this Mac has (asked once each, on the main thread where icons are drawn).
     private static var present: [String: Bool] = [:]
 
-    /// Each interface icon's SF Symbol.
+    /// Each interface icon's SF Symbol. Import and export (Download, Upload) keep their Lucide drawings.
     static let symbols: [String: String] = [
         "Ellipsis": "ellipsis",
         "Corners": "square.dashed",
@@ -64,7 +64,6 @@ struct Icon: View {
         "Trash2": "trash",
         "Group": "rectangle.3.group",
         "Ungroup": "rectangle.dashed",
-        "Upload": "square.and.arrow.up",
         "Pipette": "eyedropper",
         "ChevronLeft": "chevron.left",
         "ChevronRight": "chevron.right",
@@ -114,7 +113,6 @@ struct Icon: View {
         "Focus": "scope",
         "Blend": "circle.lefthalf.filled",
         "ImageOff": "photo.badge.exclamationmark",
-        "Download": "square.and.arrow.down",
         "RefreshCw": "arrow.clockwise",
         "FolderOpen": "folder",
         "Info": "info.circle"

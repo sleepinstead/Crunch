@@ -82,7 +82,7 @@ struct Icon: View {
         "AlignLeft": "text.alignleft",
         "AlignCenter": "text.aligncenter",
         "AlignRight": "text.alignright",
-        "FoldVertical": "align.vertical.center",
+        "FoldVertical": "arrow.down.and.line.horizontal.and.arrow.up",
         "Archive": "archivebox",
         "Minus": "minus",
         "Pencil": "pencil",

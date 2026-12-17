@@ -182,30 +182,47 @@ struct NoteBar: View {
         let list = same { NoteText.isList($0.text ?? "") } == true
         let align = same { $0.note?.align ?? "center" }, valign = same { $0.note?.valign ?? "middle" }
         return VStack(spacing: 4) {
-            HStack(spacing: 2) {
-                toggle("Bold", "Bold", bold) { set(["bold": !bold]) }
-                    .disabled(!notes.contains { Fonts.hasWeights($0.fontFamily) })
-                toggle("Italic", "Italic", italic) { set(["italic": !italic]) }
-                toggle("Underline", "Underline", underline) { set(["underline": !underline]) }
-                toggle("List", "Bulleted list", list) { set(["list": !list]) }
+            // Two rows in the same two columns, so they line up: style | size, then alignment | position.
+            HStack(spacing: 0) {
+                HStack(spacing: 2) {
+                    toggle("Bold", "Bold", bold) { set(["bold": !bold]) }
+                        .disabled(!notes.contains { Fonts.hasWeights($0.fontFamily) })
+                    toggle("Italic", "Italic", italic) { set(["italic": !italic]) }
+                    toggle("Underline", "Underline", underline) { set(["underline": !underline]) }
+                    toggle("List", "Bulleted list", list) { set(["list": !list]) }
+                }
+                .frame(width: Self.left, alignment: .leading)
                 line
-                toggle("Minus", "Smaller text", false) { set(["size": step(size, -1)]) }
-                Text(size.map { "\(Int($0.rounded()))" } ?? "–").font(.jakarta(TypeSize.body, 500, tabular: true)).foregroundStyle(t.text)
-                    .frame(width: 26).accessibilityLabel("Text size \(size.map { "\(Int($0.rounded()))" } ?? "mixed")")
-                toggle("Plus", "Larger text", false) { set(["size": step(size, 1)]) }
+                HStack(spacing: 2) {
+                    toggle("Minus", "Smaller text", false) { set(["size": step(size, -1)]) }
+                    Text(size.map { "\(Int($0.rounded()))" } ?? "–").font(.jakarta(TypeSize.body, 500, tabular: true)).foregroundStyle(t.text)
+                        .frame(maxWidth: .infinity).accessibilityLabel("Text size \(size.map { "\(Int($0.rounded()))" } ?? "mixed")")
+                    toggle("Plus", "Larger text", false) { set(["size": step(size, 1)]) }
+                }
+                .frame(width: Self.right)
             }
-            HStack(spacing: 2) {
-                toggle("AlignLeft", "Align left", align == "left") { set(["align": "left"]) }
-                toggle("AlignCenter", "Align center", align == "center") { set(["align": "center"]) }
-                toggle("AlignRight", "Align right", align == "right") { set(["align": "right"]) }
-                Spacer(minLength: 0)
-                toggle("ArrowUpToLine", "Text at the top", valign == "top") { set(["valign": "top"]) }
-                toggle("FoldVertical", "Text in the middle", valign == "middle") { set(["valign": "middle"]) }
-                toggle("ArrowDownToLine", "Text at the bottom", valign == "bottom") { set(["valign": "bottom"]) }
+            HStack(spacing: 0) {
+                HStack(spacing: 2) {
+                    toggle("AlignLeft", "Align left", align == "left") { set(["align": "left"]) }.frame(maxWidth: .infinity)
+                    toggle("AlignCenter", "Align center", align == "center") { set(["align": "center"]) }.frame(maxWidth: .infinity)
+                    toggle("AlignRight", "Align right", align == "right") { set(["align": "right"]) }.frame(maxWidth: .infinity)
+                }
+                .frame(width: Self.left)
+                line
+                HStack(spacing: 2) {
+                    toggle("ArrowUpToLine", "Text at the top", valign == "top") { set(["valign": "top"]) }.frame(maxWidth: .infinity)
+                    toggle("FoldVertical", "Text in the middle", valign == "middle") { set(["valign": "middle"]) }.frame(maxWidth: .infinity)
+                    toggle("ArrowDownToLine", "Text at the bottom", valign == "bottom") { set(["valign": "bottom"]) }.frame(maxWidth: .infinity)
+                }
+                .frame(width: Self.right)
             }
         }
         .fixedSize()
     }
+
+    /// The panel's two columns: four buttons, then three.
+    private static let left = Metric.icon * 4 + 6
+    private static let right = Metric.icon * 3 + 4
 
     private var line: some View { Rectangle().fill(t.border).frame(width: 1, height: 18).padding(.horizontal, 4) }
 

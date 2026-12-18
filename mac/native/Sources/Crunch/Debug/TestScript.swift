@@ -140,6 +140,8 @@ enum TestScript {
         fflush(stdout)
     }
 
+    private static let clip = NSPasteboard(name: .init("crunch-test-clip"))
+
     private static func modelStep(_ args: [String], _ model: AppModel, _ w: MainWindow) async {
         let what = args.first ?? "", arg = args.count > 1 ? args[1] : ""
         switch what {
@@ -243,6 +245,11 @@ enum TestScript {
         case "colorpanel": print("COLORPANEL open=\(NSColorPanel.shared.isVisible)"); NSColorPanel.shared.color = NSColor(srgbRed: 1, green: 0.8, blue: 0, alpha: 1)
         case "bind": model.setShortcuts([(ShortcutCommand[arg], args.dropFirst(2).compactMap(KeyCombo.init(stored:)))])
         case "closesettings": model.closeSettings()
+        case "contact": model.showContact()
+        case "newboard": var d = CanvasDraft(settings: model.settings); d.name = arg; model.finish(d)
+        case "copy": model.copySelection(to: clip)   // copy, then paste (pasteclip) after other steps
+        case "pasteclip": model.paste(from: clip)
+        case "cliptext": print("CLIPTEXT \(clip.string(forType: .string) ?? "-")")
         case "legal": model.settingsNav.legal = LegalText(rawValue: arg)  // legal licence|notices: the panel over Settings
         case "closemain": w.window.performClose(nil)
         case "menukeys":
@@ -329,6 +336,7 @@ enum TestScript {
             "items": m.items.count,
             "texts": m.items.filter(\.isText).count,
             "settingsOpen": m.settingsOpen,
+            "contactOpen": m.contactOpen,
             "playing": m.canvas.live.values.compactMap { $0 as? VideoItemLayer }.filter(\.playing).count,
             "selection": m.selection.count,
             "selpos": m.items.filter { m.liveSelection.contains($0.id) }.map { "\(Int($0.x)),\(Int($0.y))" },

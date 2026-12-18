@@ -513,6 +513,4 @@ struct UpdateCard: View {
 }
 
 /// The website's contact form: questions, bugs and ideas.
-@MainActor func openContact() {
-    if let url = URL(string: "https://crunchdesign.pages.dev/contact") { NSWorkspace.shared.open(url) }
-}
+

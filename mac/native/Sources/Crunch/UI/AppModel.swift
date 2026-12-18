@@ -96,6 +96,8 @@ final class AppModel: ObservableObject {
     @Published var popover: String?  // add | shapes | background | zoom
     /// Settings, open over the window, and its page and history.
     @Published var settingsOpen = false
+    /// The Contact dialog.
+    @Published var contactOpen = false
     let settingsNav = SettingsNav(page: UserDefaults.standard.string(forKey: "crunch.settingsPage").flatMap(SettingsPage.init) ?? .general)
     /// Where a shape chosen in the picker goes (a right-click's point); nil: the middle of the view.
     var shapeAt: CGPoint?
@@ -147,6 +149,8 @@ final class AppModel: ObservableObject {
     @Published var interacting = false
     @Published var pending = 0
     @Published var loaded = false
+    /// The list of canvases has arrived (Home's empty message waits for it).
+    @Published var projectsLoaded = false
 
     let canvas: CanvasView
     let updater: Updater
@@ -215,6 +219,7 @@ final class AppModel: ObservableObject {
         do {
             let ps = try await LibraryAPI.projects()
             projects = ps
+            projectsLoaded = true
             if !ps.contains(where: { $0.id == activeId }) { activeId = recent.first?.id }
             refreshPreviews()
         } catch {

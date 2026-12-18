@@ -46,7 +46,7 @@ enum Menus {
         if sel.contains(where: { $0.degrees != 0 }) { out.append(MenuEntry(label: "Reset rotation", icon: "RotateCcw") { model.cmd("rotate") }) }
         out.append(.sep)
         if let one, one.isText, !one.isLine { out.append(MenuEntry(label: "Edit text", icon: "sf:textformat", shortcut: "↵") { model.cmd("editText") }) }
-        if sel.contains(where: { !$0.isText }) { out.append(MenuEntry(label: "Copy", icon: "Copy", shortcut: "⌘C") { model.copySelection() }) }
+        if sel.contains(where: { !$0.isLocked }) { out.append(MenuEntry(label: "Copy", icon: "Copy", shortcut: "⌘C") { model.copySelection() }) }
         out.append(MenuEntry(label: "Duplicate", icon: "CopyPlus", shortcut: model.key("duplicate")) { model.cmd("duplicate") })
         if let one, !one.isText {
             out.append(.sep)

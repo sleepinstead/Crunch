@@ -30,8 +30,8 @@ struct CanvasLook: Codable, Equatable {
 struct Asset: Decodable {
     let id: String
     let src: String
-    let width: Double
-    let height: Double
+    var width: Double
+    var height: Double
     let sourceUrl: String?
     /// image | video | file (missing from an older library: an image).
     var kind: String? = nil

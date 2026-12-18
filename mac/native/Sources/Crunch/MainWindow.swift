@@ -189,7 +189,7 @@ final class RootContainer: NSView, NSMenuItemValidation {
         guard free else { return false }
         switch item.action {
         case #selector(undo(_:)), #selector(redo(_:)): return model.loaded
-        case #selector(copy(_:)): return model.selectedItems.contains { !$0.isText && !$0.isLocked }
+        case #selector(copy(_:)): return model.selectedItems.contains { !$0.isLocked }
         case #selector(paste(_:)): return model.loaded
         case #selector(selectAll(_:)): return !model.items.isEmpty
         case #selector(delete(_:)): return !model.selection.isEmpty

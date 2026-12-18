@@ -81,10 +81,13 @@ struct HomeView: View {
                     .overlay(alignment: .top) {
                         if canvases.isEmpty && !model.homeQuery.isEmpty {
                             Text("No canvases match").font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text3).padding(.top, 140)
-                        } else if model.projects.isEmpty && model.loaded {
+                        } else if model.projects.isEmpty && model.projectsLoaded {
                             VStack(spacing: 6) {
                                 Text("No canvases yet").font(.jakarta(TypeSize.emphasis, 600)).foregroundStyle(t.text)
                                 Text("Make one to start collecting.").font(.jakarta(TypeSize.body, 500)).foregroundStyle(t.text3)
+                                Button { model.newBoard() } label: { Label { Text("New canvas") } icon: { Icon("Plus", size: 15) } }
+                                    .labelStyle(TightLabel()).buttonStyle(BtnStyle(kind: .primary))
+                                    .padding(.top, 12)
                             }
                             .padding(.top, 160)
                         }

@@ -93,7 +93,7 @@ test('exporting one canvas leaves everything else out', async () => {
   const a = await startServer();
   const b = await startServer();
   try {
-    const other = (await a.call('GET', '/api/projects')).data[0].id;
+    const other = (await a.call('POST', '/api/projects', { name: 'Other' })).data.id;
     const one = (await a.call('POST', '/api/projects', { name: 'Just this', pattern: 'lines', look: { strength: 0.5 } })).data.id;
     const mine = (await a.call('POST', '/api/assets/upload', png(1))).data;
     const theirs = (await a.call('POST', '/api/assets/upload', png(2))).data;

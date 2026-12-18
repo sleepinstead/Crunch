@@ -221,7 +221,7 @@ struct RootView: View {
             }
         }
         .animation(model.motion == 0 ? .linear(duration: 0.1) : .timingCurve(0.4, 0, 0.9, 0.6, duration: 0.2 * model.motion), value: model.canvasDialog == nil)
-        if model.confirmDelete != nil || model.showKeys || model.urlDialog != nil {
+        if model.confirmDelete != nil || model.showKeys || model.urlDialog != nil || model.contactOpen {
             Color.hex(0x0F0F0F, 0.2).ignoresSafeArea().chrome().accessibilityHidden(true)
                 // A stray click doesn't throw away a canvas being set up.
                 .onTapGesture { if model.canvasDialog == nil { closeTopDialog() } }
@@ -237,6 +237,8 @@ struct RootView: View {
                     UrlDialog(onClose: { model.urlDialog = nil }) { url in model.ingest([.url(url, fallback: nil)], at: at) }
                 } else if model.showKeys {
                     ShortcutsDialog { model.showKeys = false }
+                } else if model.contactOpen {
+                    ContactDialog { model.contactOpen = false }
                 }
             }
             .chrome()
@@ -335,8 +337,8 @@ struct UrlDialog: View {
     var body: some View {
         DialogBox {
             VStack(alignment: .leading, spacing: 0) {
-                DialogTitle(text: "Add image from URL")
-                DialogText(text: "Paste an image link or a page link. The image is downloaded and kept on this machine.")
+                DialogTitle(text: "Add from URL")
+                DialogText(text: "Paste a link to an image or a video (MP4 or MOV), or to a page with an image. It’s downloaded and kept on this Mac.")
                 HStack(spacing: 8) {
                     DialogField(placeholder: "https://…", text: $value, focused: $focused, tone: t, onSubmit: submit, onCancel: onClose)
                         .modifier(FieldStyle(focused: focused))

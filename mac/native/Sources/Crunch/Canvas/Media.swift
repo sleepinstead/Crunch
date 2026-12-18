@@ -167,7 +167,11 @@ enum FileCard {
         ctx.addPath(CGPath(roundedRect: area, cornerWidth: 8, cornerHeight: 8, transform: nil))
         ctx.setFillColor(CGColor(gray: 0.955, alpha: 1))
         ctx.fillPath()
-        if let preview {
+        if let words = opening(it) {
+            // A text file: its first lines, big enough to read.
+            text(words, font: Fonts.text(size: 11, weight: 500, family: nil), color: CGColor(gray: 0.24, alpha: 1),
+                 in: area.insetBy(dx: 10, dy: 10), lines: Int((area.height - 20) / (11 * 1.3)), ctx: ctx)
+        } else if let preview {
             drawFitted(preview, in: area.insetBy(dx: 6, dy: 6), ctx: ctx)
         } else if let icon = icon(it) {
             let s = min(area.width, area.height) * 0.62
@@ -228,6 +232,25 @@ enum FileCard {
         }
         ctx.restoreGState()
     }
+
+    /// A text file's opening (the first 1,200 characters, spaces tidied), or nil for any other file.
+    static func opening(_ it: CanvasItem) -> String? {
+        guard it.isFile else { return nil }
+        let ext = (Media.displayName(it) as NSString).pathExtension.lowercased()
+        guard let type = UTType(filenameExtension: ext), type.conforms(to: .text), !type.conforms(to: .rtf), !type.conforms(to: .pdf) else { return nil }
+        let key = it.src as NSString
+        if let c = openings.object(forKey: key) { return c as String }
+        guard let url = ImageStore.shared.fileURL(it.src), let h = try? FileHandle(forReadingFrom: url) else { return nil }
+        defer { try? h.close() }
+        let data = (try? h.read(upToCount: 4096)) ?? Data()
+        var s = String(decoding: data, as: UTF8.self)
+        s = s.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\t", with: "    ")
+        let trimmed = String(s.prefix(1200)).trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return nil }
+        openings.setObject(trimmed as NSString, forKey: key)
+        return trimmed
+    }
+    private static let openings = NSCache<NSString, NSString>()
 
     /// The Finder icon for the file's type.
     static func icon(_ it: CanvasItem) -> CGImage? {

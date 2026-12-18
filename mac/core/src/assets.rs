@@ -605,6 +605,34 @@ pub fn store_upload(
     store_blob(conn, paths, tmp, hash, bytes, meta, None)
 }
 
+/// Keep what a link downloaded: an image as usual, or an MP4/QuickTime video (named from the link).
+pub fn store_download(conn: &Connection, paths: &Paths, buf: &[u8], link: &str, source_url: Option<String>) -> Result<AssetRow> {
+    let err = match store_asset(conn, paths, buf, source_url.clone()) {
+        Ok(a) => return Ok(a),
+        Err(e) => e,
+    };
+    let Some((ext, mime)) = sniff_video(buf) else { return Err(err) };
+    let name = url::Url::parse(link)
+        .ok()
+        .and_then(|u| u.path_segments().and_then(|mut s| s.next_back().map(String::from)))
+        .and_then(|s| clean_name(&percent_decode(&s)))
+        .or_else(|| Some(format!("Video.{ext}")));
+    let tmp = temp_upload(paths)?;
+    write_atomic(&tmp, buf)?;
+    let hash = hex(&Sha256::digest(buf));
+    // The app measures the video (its picture size isn't read here) and makes its poster.
+    let meta = BlobMeta { ext: ext.into(), mime: mime.into(), name, width: 1280, height: 720 };
+    let r = store_blob(conn, paths, &tmp, &hash, buf.len() as u64, meta, source_url);
+    if r.is_err() {
+        let _ = fs::remove_file(&tmp);
+    }
+    r
+}
+
+fn percent_decode(s: &str) -> String {
+    crate::util::decode_uri_component(s).unwrap_or_else(|| s.to_string())
+}
+
 /// Removed image files are kept this long, so a database snapshot from that time still has its images.
 pub const KEEP_REMOVED_MS: i64 = 14 * 86_400_000;
 
@@ -723,6 +751,19 @@ pub fn collect_garbage(conn: &Connection, paths: &Paths, older_than_ms: i64) -> 
 
 #[cfg(test)]
 pub mod tests {
+
+    #[test]
+    fn a_video_link_is_kept_as_a_video() {
+        let dir = crate::db::tests::temp_dir("video-link");
+        let s = open_store(&dir).unwrap();
+        let c = s.conn();
+        let mp4 = [&[0, 0, 0, 0x18][..], b"ftypisom", &[0; 12], b"frames"].concat();
+        let a = store_download(&c, &s.paths, &mp4, "https://example.com/clips/My%20clip.mp4?x=1", Some("https://example.com/clips/My%20clip.mp4".into())).unwrap();
+        assert_eq!((asset_kind(&a.mime), a.name.as_deref(), a.file.ends_with(".mp4")), ("video", Some("My clip.mp4"), true));
+        assert!(s.paths.images_dir.join(&a.file).exists());
+        assert!(store_download(&c, &s.paths, b"not an image or a video", "https://example.com/x", None).is_err());
+        assert_eq!(asset_kind(&store_download(&c, &s.paths, &png(9), "https://example.com/p.png", None).unwrap().mime), "image");
+    }
 
     #[test]
     fn videos_names_and_extensions_are_read_carefully() {

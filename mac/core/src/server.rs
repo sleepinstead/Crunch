@@ -438,10 +438,8 @@ async fn list_projects(State(st): State<AppState>) -> Result<Json<Value>> {
     st.db(|c, _| {
         let all = "SELECT p.*, (SELECT COUNT(*) FROM items i WHERE i.project_id = p.id AND i.kind != 'text') AS image_count
                    FROM projects p ORDER BY position";
-        let mut rows = query_maps(c, all, [])?;
-        if rows.is_empty() {
-            rows = vec![create_project(c, "Inspiration")?];
-        }
+        // A new library starts with no canvases: Home invites making the first one.
+        let rows = query_maps(c, all, [])?;
         Ok(Json(rows.iter().map(project_json).collect()))
     })
     .await
@@ -1166,7 +1164,8 @@ async fn from_url(State(st): State<AppState>, headers: HeaderMap, body: Body) ->
     } else {
         http_url(if final_url.is_empty() { &url } else { &final_url })
     };
-    let a = st.db(move |c, p| store_asset(c, p, &buf, source)).await?;
+    let link = if final_url.is_empty() { url.clone() } else { final_url.clone() };
+    let a = st.db(move |c, p| crate::assets::store_download(c, p, &buf, &link, source)).await?;
     Ok((StatusCode::CREATED, Json(a.json())).into_response())
 }
 

@@ -12,6 +12,9 @@ enum ImageSource {
 
 enum Ingest {
     static let assetAttr = "data-crunch-asset"
+    /// Layers copied in Crunch, on the pasteboard.
+    static let layersType = NSPasteboard.PasteboardType("com.crunch.canvas.layers")
+    struct Layers: Codable { let items: [CanvasItem]; let groups: [String: String]; let board: String }
     private static let urlish = try! NSRegularExpression(pattern: "^(https?://\\S+|data:image/[^\\s]+)$", options: .caseInsensitive)
 
     /// What the canvas takes in a drop.
@@ -127,6 +130,15 @@ enum Ingest {
         (try? u.resourceValues(forKeys: [.isRegularFileKey]))?.isRegularFile == true ? .localFile(u) : nil
     }
 
+    /// A video a link brought in: its real picture size, and its poster (the library can't read either).
+    static func withVideoDetails(_ asset: Asset) async -> Asset {
+        guard asset.kind == "video", let file = ImageStore.shared.fileURL(asset.src) else { return asset }
+        var a = asset
+        if let size = await Media.videoSize(file) { a.width = size.width; a.height = size.height }
+        if a.thumb == nil, let image = await Media.poster(file), let data = Media.encode(image) { a.thumb = try? await LibraryAPI.putThumb(a.id, data) }
+        return a
+    }
+
     static func resolve(_ s: ImageSource) async throws -> Asset {
         switch s {
         case .localFile(let u):
@@ -145,7 +157,7 @@ enum Ingest {
         case .asset(let id): return try await LibraryAPI.asset(id)
         case .file(let d, let type, let src): return try await LibraryAPI.upload(d, type: type, sourceUrl: src)
         case .url(let u, let fallback):
-            do { return try await LibraryAPI.assetFromURL(u) } catch {
+            do { return try await withVideoDetails(try await LibraryAPI.assetFromURL(u)) } catch {
                 if let (d, type) = fallback { return try await LibraryAPI.upload(d, type: type, sourceUrl: u) }
                 throw error
             }
@@ -218,6 +230,7 @@ extension AppModel {
 
     /// ⌘V (or the menu's Paste).
     func paste(at placement: Placement? = nil, from pb: NSPasteboard = .general) {
+        if pasteLayers(from: pb, at: placement) { return }
         let sources = Ingest.sources(from: pb, preferOriginal: settings.preferOriginal)
         if sources.isEmpty {
             if placement != nil { toast("Nothing to paste") }
@@ -251,31 +264,55 @@ extension AppModel {
         }
     }
 
-    /// ⌘C on images: the files themselves, plus HTML that Crunch reads back as the same images.
-    /// With videos or files among them: every one as a file (under its own name), for Finder and other apps.
+    /// ⌘C: the selected layers as Crunch layers (pasted back with ⌘V, on this canvas or another),
+    /// plus what other apps can use: images and files as files (or the image itself), text as text.
     func copySelection(to pb: NSPasteboard = .general) {
-        let sel = selectedItems.filter { !$0.isText && !$0.isLocked }.sorted { $0.z < $1.z }
-        guard let last = sel.last else { return }
-        if sel.contains(where: { $0.isVideo || $0.isFile }) {
-            let urls = sel.compactMap { $0.isImage ? ImageStore.shared.fileURL($0.src) : Media.namedCopy($0) }
-            pb.clearContents()
-            pb.writeObjects(urls as [NSURL])
-            toast(sel.count > 1 ? "\(sel.count) copied" : "Copied")
-            return
-        }
-        let html = sel.map { "<img src=\"\(CanvasAPI.origin.absoluteString)\($0.src)\" \(Ingest.assetAttr)=\"\($0.assetId)\">" }.joined()
+        let sel = selectedItems.filter { !$0.isLocked }.sorted { $0.z < $1.z }
+        guard !sel.isEmpty, let store = canvas.store else { return }
         pb.clearContents()
-        var types: [NSPasteboard.PasteboardType] = [.html]
-        let url = ImageStore.shared.fileURL(last.src)
-        let data = url.flatMap { try? Data(contentsOf: $0) }
-        let ext = url?.pathExtension.lowercased() ?? ""
-        if data != nil { types.append(ext == "png" ? .png : .tiff) }
-        pb.declareTypes(types, owner: nil)
-        pb.setString(html, forType: .html)
-        if let data {
-            if ext == "png" { pb.setData(data, forType: .png) } else if let img = NSImage(data: data), let tiff = img.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
+        // Crunch's own copy: every layer and its group's name.
+        let names = Dictionary(uniqueKeysWithValues: Set(sel.compactMap(\.groupId).filter { !$0.isEmpty }).map { ($0, store.groups[$0] ?? "Group") })
+        if let data = try? JSONEncoder().encode(Ingest.Layers(items: sel, groups: names, board: store.boardId)) {
+            pb.setData(data, forType: Ingest.layersType)
         }
+        let media = sel.filter { !$0.isText }
+        if media.contains(where: { $0.isVideo || $0.isFile }) {
+            let urls = media.compactMap { $0.isImage ? ImageStore.shared.fileURL($0.src) : Media.namedCopy($0) }
+            pb.writeObjects(urls as [NSURL])
+        } else if let last = media.last {
+            let html = media.map { "<img src=\"\(CanvasAPI.origin.absoluteString)\($0.src)\" \(Ingest.assetAttr)=\"\($0.assetId)\">" }.joined()
+            pb.setString(html, forType: .html)
+            if let url = ImageStore.shared.fileURL(last.src), let data = try? Data(contentsOf: url) {
+                if url.pathExtension.lowercased() == "png" { pb.setData(data, forType: .png) }
+                else if let img = NSImage(data: data), let tiff = img.tiffRepresentation { pb.setData(tiff, forType: .tiff) }
+            }
+        }
+        // Text, notes and shapes' words, for other apps.
+        let words = sel.compactMap { $0.isText ? $0.text?.trimmingCharacters(in: .whitespacesAndNewlines) : nil }.filter { !$0.isEmpty }
+        if !words.isEmpty { pb.setString(words.joined(separator: "\n\n"), forType: .string) }
         toast(sel.count > 1 ? "\(sel.count) copied" : "Copied")
+    }
+
+    /// Paste layers copied in Crunch: true when the pasteboard had some.
+    func pasteLayers(from pb: NSPasteboard, at placement: Placement?) -> Bool {
+        guard let data = pb.data(forType: Ingest.layersType), let copied = try? JSONDecoder().decode(Ingest.Layers.self, from: data),
+              !copied.items.isEmpty, let store = canvas.store else { return false }
+        let center: CGPoint
+        let v = canvas.view
+        let sameBoard = copied.board == store.boardId && copied.items.allSatisfy { store.items[$0.id] != nil }
+        if case .world(let w)? = placement { center = w }
+        else if case .screen(let p)? = placement { center = canvas.toWorld(p) }
+        else if sameBoard, let b = Geo.boundsOf(copied.items) {
+            // On the canvas they came from: just beside the originals, as Duplicate does.
+            center = CGPoint(x: b.midX + 24 / v.zoom, y: b.midY + 24 / v.zoom)
+        } else if settings.pasteAt == "cursor", let p = canvas.pointer {
+            center = canvas.toWorld(p)
+        } else {
+            center = canvas.toWorld(CGPoint(x: canvas.bounds.midX, y: (canvas.bounds.height - CanvasView.dockSpace) / 2))
+        }
+        store.paste(copied.items, groupNames: copied.groups, center: center)
+        canvas.render(settled: true)
+        return true
     }
 
     func openImage(_ it: CanvasItem) {

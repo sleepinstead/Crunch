@@ -259,6 +259,33 @@ final class CanvasStore {
         select(Set(copies.map(\.id)))
     }
 
+    /// Layers copied with ⌘C (from this canvas or another), added as new layers: moved so their
+    /// middle is at `center`, above everything, in new groups of the same names. One undo step.
+    func paste(_ src: [CanvasItem], groupNames: [String: String], center: CGPoint) {
+        guard let b = Geo.boundsOf(src) else { return }
+        let dx = center.x - b.midX, dy = center.y - b.midY
+        var z = maxZ
+        var newGroups: [String: String] = [:]
+        let copies: [CanvasItem] = src.sorted { $0.z < $1.z }.map { i in
+            var c = i
+            c.id = UUID().uuidString.lowercased()
+            c.projectId = boardId
+            c.x += dx; c.y += dy
+            z += 1; c.z = z
+            if let g = i.groupId, !g.isEmpty {
+                c.groupId = newGroups[g] ?? {
+                    let n = UUID().uuidString.lowercased()
+                    newGroups[g] = n
+                    saveGroup(n, groupNames[g] ?? "Group")
+                    return n
+                }()
+            }
+            return c
+        }
+        commit(before: Dictionary(uniqueKeysWithValues: copies.map { ($0.id, nil as CanvasItem?) }), after: asChange(copies))
+        select(Set(copies.map(\.id)))
+    }
+
     func restack(front: Bool) {
         let sel = selectedItems
         guard !sel.isEmpty else { return }

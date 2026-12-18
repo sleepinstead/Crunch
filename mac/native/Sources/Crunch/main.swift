@@ -10,7 +10,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, NSMenuItemValidation {
     /// .crunch files opened before the window was ready.
     private var pendingImports: [URL] = []
 
-    private var model: AppModel? { window?.model }
+    var model: AppModel? { window?.model }
 
     func applicationWillFinishLaunching(_ notification: Notification) {
         // One copy at a time: opening Crunch again brings the open window forward.

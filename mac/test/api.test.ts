@@ -10,8 +10,8 @@ let project: string;
 
 before(async () => {
   s = await startServer();
-  const { data } = await s.call('GET', '/api/projects');
-  project = data[0].id;
+  const { data } = await s.call('POST', '/api/projects', { name: 'Inspiration' });
+  project = data.id;
 });
 after(() => s.stop());
 
@@ -29,9 +29,16 @@ const text = (id: string, extra: Record<string, unknown> = {}) => ({
   ...extra,
 });
 
-test('a fresh library has one board', async () => {
-  const { status, data } = await s.call('GET', '/api/projects');
-  assert.equal(status, 200);
+test('a fresh library has only the board made here', async () => {
+  const fresh = await startServer();
+  try {
+    const empty = await fresh.call('GET', '/api/projects');
+    assert.equal(empty.status, 200);
+    assert.deepEqual(empty.data, []);
+  } finally {
+    await fresh.stop();
+  }
+  const { data } = await s.call('GET', '/api/projects');
   assert.equal(data.length, 1);
   assert.equal(data[0].name, 'Inspiration');
 });

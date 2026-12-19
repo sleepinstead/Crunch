@@ -5,7 +5,7 @@ and keep each project on its own canvas.
 
 Everything stays on your Mac. There's no account, nothing is uploaded, and it works offline.
 
-![A Crunch canvas](design/main.png)
+![A Crunch canvas](design/mainnew.png)
 
 ## Download
 
